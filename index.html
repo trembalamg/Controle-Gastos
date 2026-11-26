@@ -1920,6 +1920,7 @@ body:not([data-v="painel"]) #relAviso{display:none}
     <div class="f"><label>Dia do fechamento</label><input id="cFech" type="number" min="1" max="31" required></div>
     <div class="f"><label>Dia do vencimento</label><input id="cVenc" type="number" min="1" max="31" required></div>
   </div>
+  <button type="button" class="linkish" id="cRecalc" style="min-height:44px;text-align:left;margin:-4px 0 8px" onclick="recalcularFaturasCartao(editingCard&&editingCard.id)">Recalcular as faturas em aberto pelas datas salvas do cartão ›</button>
   <div class="f"><label>Limite (opcional)</label><input id="cLim" inputmode="decimal" placeholder="0,00"></div>
   <div class="devbox">
     <div class="ttl">Quanto você já deve neste cartão?</div>
@@ -2901,6 +2902,42 @@ const venceEfetivo = d => (HAS_REGRAS && Regras.nextBankBusinessDay) ? Regras.ne
 const motivoVenc = d => (HAS_REGRAS && Regras.motivoNaoUtil) ? Regras.motivoNaoUtil(d, calCfg()) : null;
 // texto "vence 07/11 (sábado) · pagar até 09/11"
 const vencTxt = (due,dueEf) => `vence ${dBR(due)}${dueEf&&dueEf!==due?` (${esc(motivoVenc(due)||'não útil')}) · pagar até ${dBR(dueEf)}`:''}`;
+// fatura (mês do vencimento) de uma compra pela DATA, com os dias de fechamento/vencimento informados (mesma regra do cardDue)
+function faturaPelaData(t, fech, venc){
+  const day=+t.data.slice(8,10), fe=Math.min(fech, dim(t.data.slice(0,7)));
+  let closeYM = day<fe ? t.data.slice(0,7) : addM(t.data.slice(0,7),1);
+  if(!t.recorrente) closeYM=addM(closeYM,(t.parcela||1)-1);
+  return venc>fech ? closeYM : addM(closeYM,1);
+}
+// Recalcula, pelos dias fech/venc, a fatura das compras do cartão que estão em faturas AINDA NÃO PAGAS (só lê; não grava).
+// Fica de fora: saldo anterior, faturas importadas e compra que cairia numa fatura já paga (listada em "bloqueadas").
+function recalcFaturas(cid, fech, venc){
+  const mudam=[], bloqueadas=[];
+  for(const t of state.tx){
+    if(!isCardTx(t) || t.cartaoId!==cid || t.saldoInicial || t.importado) continue;
+    const atual=t.faturaRef||cardDue(t).dueYM; if(fatPaga(cid,atual)) continue;
+    const nova=faturaPelaData(t,fech,venc); if(nova===atual) continue;
+    (fatPaga(cid,nova)? bloqueadas : mudam).push({t, atual, nova});
+  }
+  return {mudam, bloqueadas};
+}
+function textoRecalc(rc){
+  const g={}; for(const x of rc.mudam){ const k=x.atual+'>'+x.nova; (g[k]=g[k]||{atual:x.atual,nova:x.nova,n:0,v:0}); g[k].n++; g[k].v+=gval(x.t); }
+  const l=Object.values(g).sort((a,b)=>a.atual.localeCompare(b.atual)), max=8;
+  return l.slice(0,max).map(x=>`  ${x.n} compra${x.n>1?'s':''} (${brl(r2(x.v))}): fatura de ${ymLabel(x.atual,true)} → ${ymLabel(x.nova,true)}`).join('\n')
+    + (l.length>max? `\n  … e mais ${l.length-max} grupo(s)` : '')
+    + (rc.bloqueadas.length? `\n  ${rc.bloqueadas.length} compra(s) ficam onde estão (cairiam numa fatura já paga)` : '');
+}
+// botão "Recalcular faturas em aberto" (Editar cartão): conserta faturas com as datas ATUAIS do cartão, com confirmação e backup
+async function recalcularFaturasCartao(cid){
+  const c=cardById(cid); if(!c) return;
+  const rc=recalcFaturas(cid, c.fechamento, c.vencimento);
+  if(!rc.mudam.length) return toast(rc.bloqueadas.length? 'Nada a mudar: as compras fora do lugar cairiam em faturas já pagas.' : `As faturas em aberto do ${c.nome} já estão certas para fechamento dia ${c.fechamento} e vencimento dia ${c.vencimento}.`);
+  if(!await confirmBox('Recalcular faturas em aberto?', `Pelas datas atuais do ${c.nome} (fecha dia ${c.fechamento}, vence dia ${c.vencimento}), pela data de cada compra:\n${textoRecalc(rc)}\n\nFaturas pagas não mudam. Um backup é feito antes.`, 'Recalcular')) return;
+  try{ await Store.backup('antes-recalcular-faturas'); }catch(e){ console.error(e); return toast(`Não consegui fazer o backup${e.msg?': '+e.msg:''}. Nada foi mudado.`); }
+  try{ await Store.putTx(rc.mudam.map(({t,nova})=>({...t, faturaRef:nova, updatedAt:Date.now()}))); }catch(e){ return err(e); }
+  closeOv('ovCard'); toast(`${rc.mudam.length} compra${rc.mudam.length>1?'s':''} ${rc.mudam.length>1?'foram':'foi'} para a fatura certa`);
+}
 function cardDue(tx){
   const c=cardById(tx.cartaoId); const fech=c?.fechamento||1, venc=c?.vencimento||10;
   let dueYM;
@@ -5263,7 +5300,7 @@ function updFacePrev(){
 }
 function openCard(id,focusDev){
   editingCard=id?cardById(id):null; const c=editingCard||{};
-  $('cardTitle').textContent=id?'Editar cartão':'Novo cartão';
+  $('cardTitle').textContent=id?'Editar cartão':'Novo cartão'; $('cRecalc').hidden=!id;
   $('cNome').value=c.nome||''; $('cFech').value=c.fechamento||''; $('cVenc').value=c.vencimento||''; $('cLim').value=c.limite?fmtInput(c.limite):'';
   cardColor=c.cor||CORES[state.config.cards.length%8];
   $('cCores').innerHTML=CORES.map(k=>`<button type="button" data-c="${k}" style="background:var(${k})" class="${k===cardColor?'on':''}" aria-label="cor"></button>`).join('');
@@ -5296,8 +5333,35 @@ $('cardForm').addEventListener('submit',async()=>{
   const datasMudam = !!editingCard && (editingCard.fechamento!==fech || editingCard.vencimento!==venc);
   // vencimento histórico (Fase 0.1, item 2): faturas já fechadas mantêm o dia (e o mês) de vencimento antigos;
   // a fatura aberta (ciclo atual) e as seguintes passam a usar o novo dia
-  let vencHistNovo=null, ymNovoVenc=null, gravar=[];
+  let vencHistNovo=null, ymNovoVenc=null, gravar=[], corrigiu=null;
+  // As datas mudaram por quê? (26/11/2026: corrigir um fechamento ERRADO pelo caminho "o banco mudou" empurrou as compras
+  // para o mês seguinte.) "Estavam erradas" = as faturas ainda não pagas são recalculadas pela data de cada compra.
+  // "O banco mudou" = cada compra fica na fatura em que já está (regra de antes, abaixo).
   if(datasMudam){
+    const rc=recalcFaturas(editingCard.id, fech, venc), cidQ=editingCard.id;
+    const temAbertas=state.tx.some(t=>isCardTx(t)&&t.cartaoId===cidQ&&!t.saldoInicial&&!t.importado&&!fatPaga(cidQ, t.faturaRef||cardDue(t).dueYM));
+    const deltaQ=((venc>fech)?0:1) - ((editingCard.vencimento>editingCard.fechamento)?0:1);
+    // só pergunta quando as duas respostas dão resultados diferentes (senão nenhuma compra muda de fatura)
+    if(rc.mudam.length || (deltaQ && temAbertas)){
+      const r=await confirmBox('As datas do cartão mudaram', `O que aconteceu com o ${nome}?\n\n`
+        + `• As datas estavam ERRADAS no app: as faturas ainda não pagas são recalculadas pela data de cada compra:\n${rc.mudam.length? textoRecalc(rc) : '  nenhuma compra muda de fatura (todas já estão na fatura certa pelas datas novas)'}\n\n`
+        + `• O BANCO MUDOU as datas: cada compra continua na fatura em que já está; só as compras novas usam as datas novas.`,
+        'Estavam erradas: recalcular', {label:'O banco mudou as datas', value:'banco'});
+      if(!r) return;
+      if(r===true) corrigiu=rc;
+    }
+  }
+  if(datasMudam && corrigiu){
+    const cidE=editingCard.id, ymAbertaVelha=cardDue({data:today(),cartaoId:cidE}).dueYM;
+    const mud=new Map(corrigiu.mudam.map(x=>[x.t.id,x.nova]));
+    // compras sem fatura gravada que não mudaram (faturas pagas) ficam presas na fatura de hoje
+    gravar=state.tx.filter(t=>isCardTx(t)&&t.cartaoId===cidE&&(mud.has(t.id)||!t.faturaRef))
+      .map(t=>({...t, faturaRef: mud.get(t.id)||cardDue(t).dueYM, updatedAt:Date.now()}));
+    if(editingCard.vencimento!==venc){ const ate=addM(ymAbertaVelha,-1), hist=[...(editingCard.vencHist||[])];
+      if(!hist.length || hist[hist.length-1].ate<ate) hist.push({ate, dia:editingCard.vencimento}); vencHistNovo=hist; }
+    if(gravar.length){ try{ await Store.putTx(gravar); }catch(e){ return err(e); } }
+  }
+  else if(datasMudam){
     const cidE=editingCard.id;
     ymNovoVenc=cardDue({data:today(),cartaoId:cidE}).dueYM;                     // fatura aberta, com as datas ANTIGAS
     // 1) compras ainda sem fatura gravada: grava a fatura calculada com as datas antigas
@@ -5345,6 +5409,7 @@ $('cardForm').addEventListener('submit',async()=>{
         await Store.putTx(list); }
     }catch(e){ return err(e); }
   }
+  if(corrigiu) return toast(`Cartão salvo. ${corrigiu.mudam.length} compra${corrigiu.mudam.length>1?'s':''} ${corrigiu.mudam.length>1?'foram':'foi'} para a fatura certa pelas datas novas.${corrigiu.bloqueadas.length?` ${corrigiu.bloqueadas.length} ficou onde estava (cairia numa fatura já paga).`:''}`);
   toast(datasMudam ? `Cartão salvo. As novas datas valem para compras novas; as já lançadas continuam nas faturas em que estavam.${ymNovoVenc?` Faturas já fechadas mantêm o vencimento antigo; o novo dia vale a partir da fatura de ${ymLabel(ymNovoVenc)}.`:''}` : 'Cartão salvo');
 });
 $('cDel').onclick=async()=>{
