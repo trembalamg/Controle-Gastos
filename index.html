@@ -1718,7 +1718,7 @@ body:not([data-v="painel"]) #relAviso{display:none}
   <!-- AJUSTES -->
   <section id="v-ajustes" class="view">
     <div class="ajustesLista">
-      <div class="pgHead fimAzul"><div><h2>Ajustes</h2><div class="small">Saldo, rendimento, calendário, backups, acesso pelo celular e categorias. Toque num item para abrir.</div></div></div>
+      <div class="pgHead fimAzul"><div><h2>Ajustes</h2><div class="small">Saldo, rendimento, calendário, backups, acesso pelo celular e categorias. Toque num item para abrir.</div><div class="small" id="ajVersao" data-v="cg-2026-11-26b">Versão do app: cg-2026-11-26b</div></div></div>
       <div class="ajGrupo">Conta</div>
       <div class="card" data-dobra="aj-saldo" data-fechado="1" data-ico="saldo" style="--ic:var(--good)">
         <h3>Saldo da conta</h3><div class="sub">Informe quanto você tinha na conta em uma data. A partir dela, receitas somam e gastos subtraem automaticamente.</div>
@@ -1920,7 +1920,8 @@ body:not([data-v="painel"]) #relAviso{display:none}
     <div class="f"><label>Dia do fechamento</label><input id="cFech" type="number" min="1" max="31" required></div>
     <div class="f"><label>Dia do vencimento</label><input id="cVenc" type="number" min="1" max="31" required></div>
   </div>
-  <button type="button" class="linkish" id="cRecalc" style="min-height:44px;text-align:left;margin:-4px 0 8px" onclick="recalcularFaturasCartao(editingCard&&editingCard.id)">Recalcular as faturas em aberto pelas datas salvas do cartão ›</button>
+  <div id="cRecalc" style="margin:-4px 0 16px"><button type="button" class="btn sm" onclick="recalcularFaturasCartao(editingCard&&editingCard.id)">Recalcular faturas em aberto</button>
+    <div class="small" style="margin-top:4px">Coloca cada compra de fatura ainda não paga na fatura certa pelos dias de fechamento e vencimento salvos. Use quando as datas estavam erradas.</div></div>
   <div class="f"><label>Limite (opcional)</label><input id="cLim" inputmode="decimal" placeholder="0,00"></div>
   <div class="devbox">
     <div class="ttl">Quanto você já deve neste cartão?</div>
@@ -5699,6 +5700,7 @@ async function saveSaldoCfg(){
 /* ---------- ajustes ---------- */
 function renderAjustes(){
   const c=state.config;
+  { const v=$('ajVersao'); if(v && /^__/.test(v.dataset.v||'')) v.textContent='Versão do app: cópia do computador'; }   // no link: carimbada ao publicar
   atualizarConta();
   renderNuvemAjustes();
   // na nuvem não há servidor: backups do computador, acesso pela rede e planilha não se aplicam (o histórico do GitHub é o backup)
