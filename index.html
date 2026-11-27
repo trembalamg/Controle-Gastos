@@ -1718,7 +1718,7 @@ body:not([data-v="painel"]) #relAviso{display:none}
   <!-- AJUSTES -->
   <section id="v-ajustes" class="view">
     <div class="ajustesLista">
-      <div class="pgHead fimAzul"><div><h2>Ajustes</h2><div class="small">Saldo, rendimento, calendário, backups, acesso pelo celular e categorias. Toque num item para abrir.</div><div class="small" id="ajVersao" data-v="cg-2026-11-26b">Versão do app: cg-2026-11-26b</div></div></div>
+      <div class="pgHead fimAzul"><div><h2>Ajustes</h2><div class="small">Saldo, rendimento, calendário, backups, acesso pelo celular e categorias. Toque num item para abrir.</div><div class="small" id="ajVersao" data-v="cg-2026-11-27a">Versão do app: cg-2026-11-27a</div></div></div>
       <div class="ajGrupo">Conta</div>
       <div class="card" data-dobra="aj-saldo" data-fechado="1" data-ico="saldo" style="--ic:var(--good)">
         <h3>Saldo da conta</h3><div class="sub">Informe quanto você tinha na conta em uma data. A partir dela, receitas somam e gastos subtraem automaticamente.</div>
@@ -4507,7 +4507,9 @@ function cxFator(){
 function cxSim(upTo, ov){
   const c=cxCfg(), it=cxItens(), ci=cdiInfo(), pct=(+c.pct)/100, pa=(+c.pctAcima)/100, lim=+c.limite||0, f=cxFator();
   const S=it.map(x=>{ const net={}; for(const m of x.movs||[]) if(m.data>=x.saldoRefData) net[m.data]=(net[m.data]||0)+m.valor;
-    return {x, net, reais: ov&&ov.id===x.id? ov.reais : (x.reais||{}), bal:0, on:false, pend:0, acc:0, saldoFim:{}, cum:{}, cred:{}, bruto:{}}; });
+    // rendAnt: rendimento que já entrou ANTES do saldo base atual (guardado ao "Atualizar saldo"); continua contando no mês
+    const ant=x.rendAnt||{}, acc0=r2(Object.values(ant).reduce((a,v)=>a+(+v||0),0));
+    return {x, net, reais: ov&&ov.id===x.id? ov.reais : (x.reais||{}), bal:0, on:false, pend:0, acc:acc0, ant, saldoFim:{}, cum:{}, cred:{...ant}, bruto:{}}; });
   const ef={}, ini=it.map(x=>x.saldoRefData).filter(Boolean).sort()[0];
   if(ini) for(let d=ini; d<=upTo; d=addD(d)){
     const util=diaUtilCDI(d,ci);
@@ -4530,9 +4532,12 @@ function cxSim(upTo, ov){
 }
 function cxHoje(){ if(!CXS){ const ym=curYM(); CXS=cxSim(`${ym}-${pad(dim(ym))}`); } return CXS; }
 const cxSaldoEm = (s,d) => d<s.x.saldoRefData ? 0 : (s.saldoFim[d] ?? 0);
-const cxCumEm = (s,d) => d<s.x.saldoRefData ? 0 : (s.cum[d] ?? 0);
+// rendimento acumulado até o dia d (inclui o histórico de antes do saldo base atual)
+const cxCumEm = (s,d) => d<s.x.saldoRefData ? r2(Object.entries(s.ant||{}).reduce((a,[k,v])=>k<=d? a+(+v||0) : a,0)) : (s.cum[d] ?? 0);
+// primeiro dia com rendimento registrado (para o "desde")
+const cxDesde = x => x.rendDesde || x.saldoRefData;
 const cxTotal = d => r2(cxHoje().S.reduce((a,s)=>a+cxSaldoEm(s,d),0));
-function cxRendPeriodo(s,ini,fim){ const ref=s.x.saldoRefData; if(fim<ref) return 0; return r2(cxCumEm(s,fim) - (addD(ini,-1)>=ref? cxCumEm(s,addD(ini,-1)) : 0)); }
+function cxRendPeriodo(s,ini,fim){ return r2(cxCumEm(s,fim) - cxCumEm(s,addD(ini,-1))); }
 function renderCaixinhas(){
   const box=$('cxList'); if(!box) return;
   const c=cxCfg(), it=cxItens(), td=today(), ym=curYM(), ini=`${ym}-01`, fim=`${ym}-${pad(dim(ym))}`;
@@ -4560,7 +4565,7 @@ function renderCaixinhas(){
         <div class="row-h"><div><b style="font-size:16px">${esc(x.nome)}</b><div class="meta small">saldo base ${brl(+x.saldoRef)} em ${dBR(x.saldoRefData)}${x.origem?` · ${esc(x.origem)}`:''}</div>${cxTaxaTag(x,td)}</div>
           <span style="display:flex;gap:8px"><button class="btn sm" onclick="openCx('editar','${x.id}')">Editar</button><button class="btn sm ghost" title="Excluir caixinha" onclick="rmCx('${x.id}')">×</button></span></div>
         <div class="mt"><div class="small upper">Saldo hoje</div><div class="bigNum num ccPend">${moneyHTML(saldo)}</div>
-          <div class="small">Rendeu no mês: <b class="num pos">${brl(rm)}</b> · desde ${dBR(x.saldoRefData)}: <b class="num">${brl(desde)}</b></div></div>
+          <div class="small">Rendeu no mês: <b class="num pos">${brl(rm)}</b> · desde ${dBR(cxDesde(x))}: <b class="num">${brl(desde)}</b></div></div>
         ${metaCardHTML(x,td)}
         <div class="mt" style="display:flex;gap:8px;flex-wrap:wrap">
           <button class="btn sm primary" onclick="openCx('guardar','${x.id}')">Guardar</button>
@@ -4664,9 +4669,31 @@ $('cxForm').addEventListener('submit',async()=>{
     const s=cxHoje().by(id), calc=cxSaldoEm(s,td);
     // saldo base = início do dia (já com o rendimento que entrou hoje): tira só as movimentações de hoje
     const hojeNet=(x.movs||[]).filter(m=>m.data===td).reduce((a,m)=>a+m.valor,0);
-    closeOv('ovCx');
-    if(!await cxGravar(c=>{ const y=c.itens.find(z=>z.id===id); y.saldoRef=r2(v-hojeNet); y.saldoRefData=td; })) return;
-    const dif=r2(v-calc); toast(Math.abs(dif)<0.01? 'Saldo confere com o cálculo do app ✔' : `Saldo atualizado. O app calculava ${brl(calc)} (diferença de ${dif>0?'+':''}${brl(dif)})`);
+    const dif=r2(v-calc);
+    // a diferença costuma ser rendimento que o cálculo errou (taxa/IR); pode também ser um guardar/resgatar não lançado
+    let difRend=false;
+    if(Math.abs(dif)>=0.01){
+      closeOv('ovCx');
+      const r=await confirmBox('O saldo não bate com o cálculo', `O app calculava ${brl(calc)} e o banco mostra ${brl(v)} (diferença de ${dif>0?'+':''}${brl(dif)}).
+
+`
+        + `• É RENDIMENTO: a caixinha rendeu ${dif>0?'mais':'menos'} do que o app calculou. A diferença entra no rendimento do mês.
+
+`
+        + `• NÃO é rendimento: guardei ou resgatei um valor que não lancei. Só corrige o saldo.
+
+`
+        + `Nos dois casos o rendimento que a caixinha já teve continua contando no mês.`,
+        'É rendimento', {label:'Não é rendimento', value:'nao'});
+      if(!r) return;
+      difRend = r===true;
+    } else closeOv('ovCx');
+    // o rendimento que já entrou até hoje (pelo cálculo) fica guardado: o saldo base novo não zera o mês
+    const ant={}; for(const [k,c] of Object.entries(s.cred)) if(k<=td && Math.abs(c)>=0.005) ant[k]=r2(c);
+    if(difRend) ant[td]=r2((ant[td]||0)+dif);
+    if(!await cxGravar(c=>{ const y=c.itens.find(z=>z.id===id); y.rendDesde=y.rendDesde||y.saldoRefData; y.saldoRef=r2(v-hojeNet); y.saldoRefData=td;
+      if(Object.keys(ant).length) y.rendAnt=ant; else delete y.rendAnt; })) return;
+    toast(Math.abs(dif)<0.01? 'Saldo confere com o cálculo do app ✔' : `Saldo atualizado (diferença de ${dif>0?'+':''}${brl(dif)}${difRend?' somada ao rendimento':''})`);
     return;
   }
   if(modo==='guardar' || modo==='resgatar'){
