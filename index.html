@@ -1718,7 +1718,7 @@ body:not([data-v="painel"]) #relAviso{display:none}
   <!-- AJUSTES -->
   <section id="v-ajustes" class="view">
     <div class="ajustesLista">
-      <div class="pgHead fimAzul"><div><h2>Ajustes</h2><div class="small">Saldo, rendimento, calendário, backups, acesso pelo celular e categorias. Toque num item para abrir.</div><div class="small" id="ajVersao" data-v="cg-2026-11-27a">Versão do app: cg-2026-11-27a</div></div></div>
+      <div class="pgHead fimAzul"><div><h2>Ajustes</h2><div class="small">Saldo, rendimento, calendário, backups, acesso pelo celular e categorias. Toque num item para abrir.</div><div class="small" id="ajVersao" data-v="cg-2026-11-30a">Versão do app: cg-2026-11-30a</div></div></div>
       <div class="ajGrupo">Conta</div>
       <div class="card" data-dobra="aj-saldo" data-fechado="1" data-ico="saldo" style="--ic:var(--good)">
         <h3>Saldo da conta</h3><div class="sub">Informe quanto você tinha na conta em uma data. A partir dela, receitas somam e gastos subtraem automaticamente.</div>
@@ -1765,6 +1765,13 @@ body:not([data-v="painel"]) #relAviso{display:none}
       <div class="card" data-dobra="aj-nuvem" data-fechado="1" data-ico="nuvem" style="--ic:var(--brand-2)" id="ajNuvem" hidden>
         <h3>Nuvem (GitHub)</h3><div class="sub">Usar o app por um link, com o computador desligado. Os dados ficam num repositório privado, criptografados com a senha do cofre.</div>
         <div id="nvBox"></div>
+      </div>
+      <!-- correções preparadas pelo Claude: arquivo .json só com as mudanças; o app mostra a lista e só grava depois do "Aplicar" -->
+      <div class="card" data-dobra="aj-corr" data-fechado="1" data-ico="plan" style="--ic:var(--s3)" id="ajCorr">
+        <h3>Aplicar correção</h3><div class="sub">Abra um arquivo de correção (correcao-….json) para ajustar lançamentos. Antes de gravar, o app mostra tudo o que vai mudar. Lançamento que já existe não é duplicado, e o que você alterou depois que a correção foi feita fica como está.</div>
+        <label class="btn primary" for="corrArq" tabindex="0" onkeydown="if(event.key==='Enter')$('corrArq').click()">Escolher arquivo de correção</label>
+        <input type="file" id="corrArq" accept=".json,application/json" hidden>
+        <div id="corrInfo" class="small mt"></div>
       </div>
       <div class="card" data-dobra="aj-trava" data-fechado="1" data-ico="trava" style="--ic:var(--brand-2)" id="ajTrava">
         <h3>PIN de abertura</h3><div class="sub">O app pede este PIN toda vez que é aberto, no computador e no celular (e de novo quando fica mais de 5 minutos em segundo plano). Cada usuário tem o seu.</div>
@@ -5895,6 +5902,78 @@ async function nuvemTrazer(){
     toast('Cópia da nuvem guardada neste computador ✔');
   }catch(e){ err(e); }
 }
+/* ---- Aplicar correção (arquivo cg-correcao preparado fora do app, ex.: pelo Claude) ----
+ * Formato: {tipo:'cg-correcao', versao:1, id, titulo, criado, ops:[
+ *   {op:'put', tx:{...lançamento completo com id}}            novo lançamento (pulado se o id já existir)
+ *   {op:'set', id, campos:{valor:…}, se:{valor:…}}            muda campos só se o lançamento ainda estiver como em "se"
+ *   {op:'del', id, se:{…}} ]}                                 apaga só se ainda estiver como em "se"
+ * Só lançamentos, só campos conhecidos. Mostra a lista e grava só depois do "Aplicar" (backup antes). */
+const CORR_CAMPOS = new Set(['valor','descricao','categoria','data','faturaRef','pago','pagoEm','obs','estorno','parcela','parcelas','grupo','recorrente']);
+const CORR_TX = new Set([...CORR_CAMPOS,'id','tipo','forma','cartaoId','updatedAt','dataManual','regraData','fisico','saldoInicial','importado']);
+function corrTxOk(t){
+  if(!t || typeof t!=='object' || typeof t.id!=='string' || !/^[\w.-]{3,64}$/.test(t.id)) return false;
+  if(!['despesa','receita'].includes(t.tipo) || !(typeof t.valor==='number' && t.valor>=0 && t.valor<1e8) || !/^\d{4}-\d{2}-\d{2}$/.test(t.data||'')) return false;
+  if(Object.keys(t).some(k=>!CORR_TX.has(k))) return false;
+  if(t.forma==='cartao' && !cardById(t.cartaoId)) return false;
+  return true;
+}
+const corrIgual = (a,b) => JSON.stringify(a)===JSON.stringify(b);
+function corrRotulo(t){ return `${t.descricao||t.categoria||'lançamento'}${t.parcelas>1?` ${t.parcela}/${t.parcelas}`:''}`; }
+// analisa a correção contra os dados atuais: o que vai mudar e o que é pulado (e por quê)
+function analisarCorrecao(c){
+  const byId=new Map(state.tx.map(t=>[t.id,t])), put=[], del=[], linhas=[], pulados=[], jaFeitos=[];
+  for(const o of c.ops){
+    if(o && o.op==='put'){
+      const t=o.tx;
+      if(!corrTxOk(t)){ pulados.push(`inválido: ${String((t&&t.descricao)||'?').slice(0,60)}`); continue; }
+      if(byId.has(t.id)){ jaFeitos.push(corrRotulo(t)); continue; }
+      put.push({...t, updatedAt:Date.now()});
+      linhas.push(`+ ${dBR(t.data)} · ${corrRotulo(t)} · ${t.estorno?'estorno ':''}${brl(t.valor)}`);
+    } else if(o && (o.op==='set' || o.op==='del')){
+      const cur=byId.get(o.id);
+      if(!cur){ pulados.push(`não encontrado: ${o.rotulo||o.id}`); continue; }
+      if(o.op==='set'){
+        const campos=o.campos||{};
+        if(!Object.keys(campos).length || Object.keys(campos).some(k=>!CORR_CAMPOS.has(k))){ pulados.push(`inválido: ${corrRotulo(cur)}`); continue; }
+        if(Object.entries(campos).every(([k,v])=>corrIgual(cur[k],v))){ jaFeitos.push(corrRotulo(cur)); continue; }
+        if(!Object.entries(o.se||{}).every(([k,v])=>corrIgual(cur[k],v))){ pulados.push(`você alterou depois, ficou como está: ${corrRotulo(cur)}`); continue; }
+        put.push({...cur, ...campos, updatedAt:Date.now()});
+        linhas.push(`~ ${corrRotulo(cur)}: ${Object.entries(campos).map(([k,v])=>`${k==='valor'?'valor':k} ${k==='valor'?brl(cur[k]??0):cur[k]??'—'} → ${k==='valor'?brl(v):v}`).join(', ')}`);
+      } else {
+        if(!Object.entries(o.se||{}).every(([k,v])=>corrIgual(cur[k],v))){ pulados.push(`você alterou depois, ficou como está: ${corrRotulo(cur)}`); continue; }
+        del.push(cur.id); linhas.push(`− ${corrRotulo(cur)} · ${brl(cur.valor)}`);
+      }
+    } else pulados.push('operação desconhecida');
+  }
+  return {put, del, linhas, pulados, jaFeitos};
+}
+async function aplicarCorrecaoTexto(texto){
+  let c; try{ c=JSON.parse(texto); }catch(_){ return toast('Esse arquivo não é uma correção válida.'); }
+  if(!c || c.tipo!=='cg-correcao' || c.versao!==1 || !Array.isArray(c.ops)) return toast('Esse arquivo não é uma correção do Controle de Gastos.');
+  const a=analisarCorrecao(c), titulo=String(c.titulo||'Correção').slice(0,80);
+  const info=$('corrInfo');
+  if(!a.put.length && !a.del.length){
+    const msg=`Nada a aplicar em "${titulo}": ${a.jaFeitos.length? `${a.jaFeitos.length} item(ns) já estão aplicados` : 'nenhuma mudança'}${a.pulados.length?` · ${a.pulados.length} pulado(s)`:''}.`;
+    if(info) info.textContent=msg; return toast(msg);
+  }
+  const MAX=40, lista=a.linhas.slice(0,MAX).join('\n')+(a.linhas.length>MAX?`\n… e mais ${a.linhas.length-MAX}`:'');
+  const extra=(a.jaFeitos.length?`\n\nJá aplicados antes (não muda nada): ${a.jaFeitos.length}`:'')+(a.pulados.length?`\n\nPulados (${a.pulados.length}):\n${a.pulados.slice(0,15).join('\n')}`:'');
+  if(!await confirmBox(`Aplicar: ${titulo}`, `${a.put.length+a.del.length} mudança(s):\n${lista}${extra}`, 'Aplicar')) return;
+  try{ await Store.backup('antes-correcao'); }catch(e){ console.error(e); return toast('Não consegui fazer o backup. Nada foi alterado.'); }
+  try{
+    if(a.put.length) await Store.putTx(a.put);
+    if(a.del.length) await Store.delTx(a.del);
+    state.config.correcoes=[...(state.config.correcoes||[]).filter(x=>x!==c.id), String(c.id||titulo)].slice(-50);
+    await Store.saveConfig();
+    const msg=`Correção aplicada: ${a.put.length+a.del.length} mudança(s)${a.pulados.length?` · ${a.pulados.length} pulada(s)`:''}.`;
+    if(info) info.textContent=msg+(a.pulados.length?' Pulados: '+a.pulados.join(' · '):''); toast(msg);
+  }catch(e){ err(e); }
+}
+$('corrArq').addEventListener('change',async e=>{
+  const f=e.target.files&&e.target.files[0]; e.target.value=''; if(!f) return;
+  if(f.size>2e6) return toast('Arquivo grande demais para uma correção.');
+  aplicarCorrecaoTexto(await f.text());
+});
 async function wipeAll(){
   if(pelaTailscale()) return toast('A Zona de perigo só funciona pela rede de casa ou no computador.');
   if(!await confirmBox('Apagar tudo?',`Isso remove os ${state.tx.length} lançamentos. Antes é feito um backup (dá para restaurar em Ajustes › Backups).`,'Apagar tudo')) return;
