@@ -1718,7 +1718,7 @@ body:not([data-v="painel"]) #relAviso{display:none}
   <!-- AJUSTES -->
   <section id="v-ajustes" class="view">
     <div class="ajustesLista">
-      <div class="pgHead fimAzul"><div><h2>Ajustes</h2><div class="small">Saldo, rendimento, calendário, backups, acesso pelo celular e categorias. Toque num item para abrir.</div><div class="small" id="ajVersao" data-v="cg-2026-11-30b">Versão do app: cg-2026-11-30b</div></div></div>
+      <div class="pgHead fimAzul"><div><h2>Ajustes</h2><div class="small">Saldo, rendimento, calendário, backups, acesso pelo celular e categorias. Toque num item para abrir.</div><div class="small" id="ajVersao" data-v="cg-2026-12-09a">Versão do app: cg-2026-12-09a</div></div></div>
       <div class="ajGrupo">Conta</div>
       <div class="card" data-dobra="aj-saldo" data-fechado="1" data-ico="saldo" style="--ic:var(--good)">
         <h3>Saldo da conta</h3><div class="sub">Informe quanto você tinha na conta em uma data. A partir dela, receitas somam e gastos subtraem automaticamente.</div>
@@ -3179,10 +3179,53 @@ const taxaCDI = (d,ci) => ci.map[d] ?? ci.ultima;
 // Automático = soma dos reais / soma dos calculados, juntando a conta E todas as caixinhas (mesmo banco, mesmo IR).
 // Sem nenhum valor real informado (conta nova, ou depois de apagar os reais): IR de 22,5% (fator 0,775), nunca o bruto.
 const FATOR_IR_PADRAO = 0.775;
+// 09/12/2026: o fator usava SÓ os valores de "Quanto rendeu de verdade?" (3 no total; o último, de 26/11, foi um dia em
+// que o banco creditou 31% a mais que o bruto) e dava 0,837, enquanto os créditos reais de dez/2026 ficaram em ~0,78: o
+// app previa ~7% a mais todo dia. Agora usa também os créditos reais guardados a cada "Atualizar saldo" (caixinhas) e
+// "Ajustar" (conta), só dos últimos FATOR_JANELA dias, e descarta valores impossíveis (líquido acima do bruto ou abaixo
+// de 60% dele: crédito extra do banco, centavos ou movimentação não lançada).
+const FATOR_JANELA = 45, FATOR_MIN = 0.6, FATOR_MAX = 1;
+let FR=null;   // cache do fator (zerado a cada render, junto com RC)
+// Percorre o histórico de créditos (ant: dia em que entrou -> valor) de trás para frente a partir do saldo base (início
+// do dia, já com o crédito do dia) e devolve, para cada crédito, o dia que rendeu, o valor real e o cálculo bruto.
+// net: movimentações por dia; pctDe(q): fração do CDI no dia q; minIni: a conta rende o menor entre o início e o fim do dia.
+function obsHist(ant, saldoRef, ref, net, pctDe, minIni, ci){
+  const ks=Object.keys(ant||{}).filter(k=>k<=ref).sort(); if(!ks.length || !ref) return [];
+  const pare=diaUtilAntes(ks[0],ci), ini={}, fim={};
+  let start=+saldoRef||0;
+  for(let d=ref; d>pare; d=addD(d,-1)){ ini[d]=start; const p=addD(d,-1); fim[p]=start-(+ant[d]||0); start=fim[p]-(net[p]||0); }
+  ini[pare]=start;
+  const out=[];
+  for(const k of ks){ const v=+ant[k]||0, q=diaUtilAntes(k,ci); if(!(v>0) || fim[q]==null || ini[q]==null) continue;
+    const s=minIni? Math.min(ini[q],fim[q]) : fim[q];
+    out.push({d:q, v, bruto:Math.max(0,s)*taxaCDI(q,ci)/100*pctDe(q)}); }
+  return out;
+}
+function rendObs(){
+  const ci=cdiInfo(), r=rendCfg(), out=[], exp=new Set();
+  // valores informados em "Quanto rendeu de verdade?" (chave = dia em que o dinheiro ficou parado)
+  for(const [d,x] of Object.entries(r.reais||{})) if(x){ out.push({d, v:+x.v, bruto:+x.bruto}); exp.add('c|'+d); }
+  for(const it of cxItens()) for(const [d,x] of Object.entries(it.reais||{})) if(x){ out.push({d, v:+x.v, bruto:+x.bruto}); exp.add(it.id+'|'+d); }
+  // créditos guardados ao atualizar o saldo da conta
+  if(r.rendAnt && state.config.saldoRefData){
+    const net={}; for(const t of E) if(naConta(t)) net[t.saida]=(net[t.saida]||0)+signed(t); for(const m of CXM) net[m.saida]=(net[m.saida]||0)+m.v;
+    for(const o of obsHist(r.rendAnt, state.config.saldoRef, state.config.saldoRefData, net, ()=>(+r.pct||100)/100, true, ci)) if(!exp.has('c|'+o.d)) out.push(o);
+  }
+  // créditos guardados ao atualizar o saldo das caixinhas (regra geral sem o limite; taxa própria quando houver)
+  const c=cxCfg();
+  for(const it of cxItens()) if(it.rendAnt && it.saldoRefData){
+    const net={}; for(const m of it.movs||[]) net[m.data]=(net[m.data]||0)+m.valor;
+    const pctDe=q=>{ const tp=cxTaxaPropria(it,q); return (tp!=null? tp : +c.pct)/100; };
+    for(const o of obsHist(it.rendAnt, it.saldoRef, it.saldoRefData, net, pctDe, false, ci)) if(!exp.has(it.id+'|'+o.d)) out.push(o);
+  }
+  return out;
+}
 function fatorReais(){
-  const l=[...Object.values(rendCfg().reais||{}), ...cxItens().flatMap(x=>Object.values(x.reais||{}))].filter(x=>x && x.bruto>0.004);
-  if(!l.length) return FATOR_IR_PADRAO;
-  const sr=l.reduce((s,x)=>s+x.v,0), sb=l.reduce((s,x)=>s+x.bruto,0); return sb>0? sr/sb : FATOR_IR_PADRAO;
+  if(FR!=null) return FR;
+  const ok=rendObs().filter(o=>o.bruto>=0.05 && o.v/o.bruto>=FATOR_MIN && o.v/o.bruto<=FATOR_MAX);
+  const lim=addD(today(),-FATOR_JANELA), rec=ok.filter(o=>o.d>=lim), l=rec.length>=3? rec : ok;
+  const sr=l.reduce((s,x)=>s+x.v,0), sb=l.reduce((s,x)=>s+x.bruto,0);
+  return FR = (l.length && sb>0)? sr/sb : FATOR_IR_PADRAO;
 }
 function rendFator(){
   const r=rendCfg(); if(!r.auto) return +r.fator||1;
@@ -3222,14 +3265,17 @@ function rendAte(dateEnd){   // rendimento acumulado (já creditado) do saldo ba
   return RC.cum[dateEnd]||0;
 }
 const rendDia = d => { rendAte(d); return RC? (RC.cred[d]||0) : 0; };   // creditado no dia d
-function rendMes(ym){ // rendimento creditado no mês (a partir do saldo base)
-  if(!rendOn()) return 0; const ini=`${ym}-01`, fim=`${ym}-${pad(dim(ym))}`, ref=state.config.saldoRefData;
-  if(fim<ref) return 0; return r2(rendAte(fim) - (ini>ref? rendAte(addD(ini,-1)) : 0));
+// rendimento que já está DENTRO do saldo base atual (config.rend.rendAnt, guardado no "Ajustar"; inclui o crédito do
+// próprio dia do saldo base, que o cálculo a partir dele não conta de novo), entre ini e fim
+function rendAntEntre(ini,fim){ const ref=state.config.saldoRefData; let s=0;
+  for(const [k,v] of Object.entries(rendCfg().rendAnt||{})) if(k>=ini && k<=fim && k<=ref) s+=+v||0; return r2(s); }
+// rendimento creditado entre ini e fim: histórico de antes do saldo base + cálculo a partir dele
+function rendPeriodo(ini,fim){
+  if(!rendOn()) return 0; const ref=state.config.saldoRefData, hist=rendAntEntre(ini,fim);
+  if(fim<ref) return hist; return r2(hist + rendAte(fim) - (ini>ref? rendAte(addD(ini,-1)) : 0));
 }
-function rendJaMes(){ // creditado do dia 1 (ou do saldo base) até hoje
-  if(!rendOn()) return 0; const td=today(), ini=`${td.slice(0,7)}-01`, ref=state.config.saldoRefData;
-  if(td<ref) return 0; return r2(rendAte(td) - (ini>ref? rendAte(addD(ini,-1)) : 0));
-}
+function rendMes(ym){ return rendPeriodo(`${ym}-01`, `${ym}-${pad(dim(ym))}`); }   // creditado no mês
+function rendJaMes(){ const td=today(); return rendPeriodo(`${td.slice(0,7)}-01`, td); }   // creditado do dia 1 até hoje
 async function baixarCDI(silencioso){
   if(Store.mode!=='api' && Store.mode!=='nuvem') return;   // na nuvem o navegador busca direto no Banco Central
   const ci=cdiInfo(); const ini = ci.max? addD(ci.max) : addD(today(),-60);
@@ -3298,7 +3344,7 @@ function render(){ if(_rq) return; _rq=requestAnimationFrame(()=>{ _rq=0; render
 function renderNow(){
   if(!state.ready.cfg || !state.ready.tx) return;
   $('loading').style.display='none';
-  E = state.tx.map(enrich); applySaida(); RC=null; CXS=null;
+  E = state.tx.map(enrich); applySaida(); RC=null; CXS=null; FR=null;
   CXM=[...cxContaMovs(), ...depositos().map(d=>({saida:d.data, v:+d.valor, tipo:'dep'}))];   // depósito de dinheiro físico entra na conta
   if(!state.month) state.month=curYM();
   route();
@@ -4126,7 +4172,7 @@ function dadosRelatorio(ini,fim){
   const caixinhas=sim.S.filter(s=>s.x.saldoRefData<=fim).map(s=>{ const mov=r2((s.x.movs||[]).filter(m=>m.data>=ini&&m.data<=fim&&m.data>=s.x.saldoRefData).reduce((a,m)=>a+m.valor,0));
     return {nome:s.x.nome||'Caixinha', ini:cxSaldoEm(s,antes), fim:cxSaldoEm(s,fim), rend:cxRendPeriodo(s,ini,fim), mov}; });
   const cxIni=r2(caixinhas.reduce((a,c)=>a+c.ini,0)), cxFim=r2(caixinhas.reduce((a,c)=>a+c.fim,0)), rendCx=r2(caixinhas.reduce((a,c)=>a+c.rend,0));
-  const rendConta = rendOn()? r2(rendAte(fim)-rendAte(antes)) : 0;
+  const rendConta = rendPeriodo(ini, fim);
   const saldoIni=balanceAt(antes), saldoFim=balanceAt(fim);
   const din = temDinheiro()? dinSaldo(fim) : 0, dinIni = temDinheiro()? dinSaldo(antes) : 0;
   const patrimonio=r2(saldoFim+cxFim+din), patrimonioVar=r2(patrimonio-(saldoIni+cxIni+dinIni));
@@ -5723,9 +5769,35 @@ $('saldoForm').addEventListener('submit',async()=>{
   const td=today(); const calc=balanceAt(td);
   // o saldo base é o do início do dia (já com o rendimento de ontem, que entra de madrugada): tira só os lançamentos de hoje
   const todayNet=E.filter(t=>t.saida===td&&naConta(t)).reduce((s,t)=>s+signed(t),0) + CXM.filter(m=>m.saida===td).reduce((s,m)=>s+m.v,0);
-  state.config.saldoRef=r2(v-todayNet); state.config.saldoRefData=td; closeOv('ovSaldo');
+  const dif=r2(v-calc); closeOv('ovSaldo');
+  // a diferença pode ser rendimento que o cálculo errou (taxa/IR) ou um gasto/entrada não lançado (igual às caixinhas)
+  let difRend=false;
+  if(rendOn() && Math.abs(dif)>=0.01 && td>state.config.saldoRefData){
+    const r=await confirmBox('O saldo não bate com o cálculo', `O app calculava ${brl(calc)} e o banco mostra ${brl(v)} (diferença de ${dif>0?'+':''}${brl(dif)}).
+
+`
+      + `• É RENDIMENTO: a conta rendeu ${dif>0?'mais':'menos'} do que o app calculou. A diferença entra no rendimento do mês e ajusta o cálculo dos próximos dias.
+
+`
+      + `• NÃO é rendimento: tem algum gasto ou entrada que não lancei. Só corrige o saldo.
+
+`
+      + `Nos dois casos o rendimento que a conta já teve continua contando no mês.`,
+      'É rendimento', {label:'Não é rendimento', value:'nao'});
+    if(!r) return;
+    difRend = r===true;
+  }
+  // o rendimento que já entrou até hoje fica guardado (config.rend.rendAnt): o saldo base novo não zera o mês
+  if(rendOn()){
+    rendAte(td); const rend={...rendCfg()}, ant={...(rend.rendAnt||{})}, corte=addD(td,-400);
+    if(RC) for(const [k,c] of Object.entries(RC.cred)) if(k<=td && Math.abs(c)>=0.005) ant[k]=r2(c);
+    if(difRend) ant[td]=r2((ant[td]||0)+dif);
+    for(const k in ant) if(k<corte || !(Math.abs(ant[k])>=0.005)) delete ant[k];
+    rend.rendAnt=ant; state.config.rend=rend;
+  }
+  state.config.saldoRef=r2(v-todayNet); state.config.saldoRefData=td;
   if(!await Store.saveConfig()) return;
-  const dif=r2(v-calc); toast(Math.abs(dif)<0.01? 'Saldo confere com o cálculo do app ✔' : `Saldo atualizado. O app calculava ${brl(calc)} (diferença de ${dif>0?'+':''}${brl(dif)})`);
+  toast(Math.abs(dif)<0.01? 'Saldo confere com o cálculo do app ✔' : `Saldo atualizado. O app calculava ${brl(calc)} (diferença de ${dif>0?'+':''}${brl(dif)}${difRend?' somada ao rendimento':''})`);
 });
 async function saveSaldoCfg(){
   const v=parseMoney($('cfgSaldo').value), d=$('cfgSaldoData').value; if(isNaN(v)||!d) return toast('Informe valor e data');
