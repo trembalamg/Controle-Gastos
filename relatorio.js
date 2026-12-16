@@ -361,7 +361,221 @@
   }
   const r2 = v => Math.round(v * 100) / 100;
 
-  const api = { pdf, _t: { largura, cabe, quebrar, glifos, Doc } };
+  /* ---------- relatório dos cartões: visual minimalista (fundo branco, linhas finas, uma cor de destaque) ----------
+   * d = dadosCartoes() do index.html: resumo, meses a pagar (por cartão), cartões, histórico, categorias,
+   * estatísticas, maiores compras e parcelamentos. */
+  const K = { ink: '#111827', sub: '#4b5563', mute: '#9ca3af', rule: '#e5e7eb', track: '#eef0f3', acc: '#2f5bd3', bad: '#b42318', good: '#15803d' };
+  const PAL = ['#1f3a68', '#4f7cc4', '#9db7e0', '#5b6472', '#b9bec7', '#2f7d74', '#8fc7bd', '#c9a96e', '#7a5c99', '#d4d8de'];
+  const brl0 = v => (v < -0.5 ? '-' : '') + 'R$ ' + Math.round(Math.abs(+v || 0)).toLocaleString('pt-BR');
+  const val = v => Math.abs(v) <= 0.004 ? '—' : (v < 0 ? '-' : '') + Math.abs(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  function escala(max) { const alvo = max / 4, p = Math.pow(10, Math.floor(Math.log10(alvo))); for (const k of [1, 2, 2.5, 5, 10]) if (k * p >= alvo) return k * p; return 10 * p; }
+
+  function pdfCartoes(d) {
+    const doc = new Doc(); let y = 0, nSec = 0;
+    const corCartao = i => PAL[i % PAL.length];
+    function pagina(primeira) {
+      doc.nova();
+      if (primeira) return;
+      doc.texto(M, 32, 'Relatório dos cartões', { tam: 8, b: true, cor: K.ink });
+      doc.texto(PW - M, 32, d.geradoEm, { tam: 8, cor: K.mute, al: 'd' });
+      doc.linha(M, 40, PW - M, 40, K.rule, 0.5);
+      y = 58;
+    }
+    const precisa = h => { if (y + h > BASE) pagina(false); };
+    function secao(t, sub, h) {
+      precisa((h || 0) + 64); nSec++;
+      y += 24;
+      doc.texto(M, y + 10, String(nSec).padStart(2, '0'), { tam: 9, b: true, cor: K.acc });
+      doc.texto(M + 22, y + 10, t, { tam: 12.5, b: true, cor: K.ink, max: CW - 22 });
+      y += 17;
+      if (sub) for (const l of quebrar(sub, CW - 22, 8)) { doc.texto(M + 22, y + 8, l, { tam: 8, cor: K.mute }); y += 11; }
+      y += 12;
+    }
+    function subtitulo(t) { precisa(70); y += 4; doc.texto(M, y + 9, t, { tam: 9.5, b: true, cor: K.ink }); y += 18; }
+    function nota(s) { for (const l of quebrar(s, CW, 7.5)) { precisa(11); doc.texto(M, y + 8, l, { tam: 7.5, cor: K.mute }); y += 10.5; } y += 4; }
+    // números em destaque, separados por linhas finas: [[rótulo, valor, rodapé, cor]]
+    function kpis(lista, h = 58) {
+      precisa(h + 8); const n = lista.length, w = CW / n;
+      doc.linha(M, y, PW - M, y, K.rule, 0.5); doc.linha(M, y + h, PW - M, y + h, K.rule, 0.5);
+      lista.forEach(([rot, v, pe, cor], i) => {
+        const x = M + i * w + (i ? 12 : 0), ww = w - (i ? 20 : 10);
+        if (i) doc.linha(M + i * w, y + 12, M + i * w, y + h - 12, K.rule, 0.5);
+        doc.texto(x, y + 17, String(rot).toUpperCase(), { tam: 6.8, b: true, cor: K.mute, max: ww });
+        doc.texto(x, y + 36, v, { tam: 14.5, b: true, cor: cor || K.ink, max: ww });
+        if (pe) doc.texto(x, y + 49, pe, { tam: 7.3, cor: K.sub, max: ww });
+      });
+      y += h + 4;
+    }
+    // tabela sem fundo: cabeçalho em cinza, linha escura embaixo, linhas finas entre as linhas. col: {t, w, al:'d'}
+    function tabela(cols, linhas, o = {}) {
+      const tam = o.tam || 8.3, lh = o.lh || 17, xs = []; let acc = M;
+      for (const c of cols) { xs.push(acc); acc += c.w; }
+      const cel = (j, yy, v, op = {}) => { const c = cols[j]; if (v == null || v === '') return;
+        doc.texto(c.al === 'd' ? xs[j] + c.w - 2 : xs[j], yy, v, { tam: op.tam || tam, b: op.b, cor: op.cor || K.ink, al: c.al === 'd' ? 'd' : undefined, max: c.w - 8 }); };
+      const cab = () => { cols.forEach((c, j) => cel(j, y + 9, String(c.t).toUpperCase(), { tam: 6.5, b: true, cor: K.mute })); y += 14; doc.linha(M, y, PW - M, y, K.ink, 0.6); };
+      precisa(lh * 3 + 14); cab();
+      for (const ln of linhas) {
+        const cels = Array.isArray(ln) ? ln : ln.cels, tot = !Array.isArray(ln) && ln.total;
+        if (y + lh > BASE) { pagina(false); cab(); }
+        if (tot) doc.linha(M, y, PW - M, y, K.ink, 0.6);
+        cels.forEach((v, j) => { const ob = v && typeof v === 'object' ? v : { v }; cel(j, y + lh - 5.5, ob.v, { b: ob.b || tot, cor: ob.cor }); });
+        y += lh;
+        if (!tot) doc.linha(M, y, PW - M, y, K.rule, 0.4);
+      }
+      y += 8;
+    }
+    // barras horizontais finas: [{nome, v, extra, cor}]
+    function barras(itens) {
+      const max = Math.max(...itens.map(x => x.v), 0.01), wN = 150, wV = 118, wB = CW - wN - wV, lh = 19;
+      for (const it of itens) {
+        precisa(lh);
+        doc.texto(M, y + 11, it.nome, { tam: 8.6, cor: K.ink, max: wN - 10 });
+        doc.ret(M + wN, y + 6, wB, 4, K.track, 2);
+        doc.ret(M + wN, y + 6, Math.max(2, wB * Math.max(0, it.v) / max), 4, it.cor || K.acc, 2);
+        if (it.extra) doc.texto(PW - M - 66, y + 11, it.extra, { tam: 7.8, al: 'd', cor: K.mute });
+        doc.texto(PW - M, y + 11, brl(it.v), { tam: 8.6, b: true, al: 'd', cor: K.ink });
+        y += lh;
+      }
+      y += 4;
+    }
+    function legenda(series) {
+      precisa(14); let x = M;
+      for (const s of series) {
+        const w = 11 + largura(s.nome, 7.3) + 14;
+        if (x + w > PW - M) { x = M; y += 12; }
+        doc.ret(x, y + 1.5, 6.5, 6.5, s.cor, 1.5); doc.texto(x + 10.5, y + 7.5, s.nome, { tam: 7.3, cor: K.sub }); x += w;
+      }
+      y += 14;
+    }
+    // colunas (empilhadas por cartão): meses [{rotulo, partes, total, marca, destaque}] · series [{nome, cor}] · o.media
+    function colunas(meses, series, o = {}) {
+      const h = o.h || 140; precisa(h + 56);
+      const G = 44, X0 = M + G, n = meses.length, gw = (CW - G) / n, bw = Math.min(24, gw * 0.5), max = Math.max(...meses.map(m => m.total), o.media || 0, 0.01);
+      const passo = escala(max), lim = Math.ceil(max / passo) * passo, top = y + 12, base = top + h;
+      // eixo com os valores numa faixa própria à esquerda (não fica atrás das colunas)
+      for (let v = 0; v <= lim + passo / 1000; v += passo) {
+        const yy = base - h * v / lim; doc.linha(X0, yy, PW - M, yy, v ? K.rule : K.mute, v ? 0.4 : 0.6);
+        doc.texto(X0 - 6, yy + 2.2, brl0(v), { tam: 6.2, cor: K.mute, al: 'd' });
+      }
+      meses.forEach((m, i) => {
+        const cx = X0 + gw * i + gw / 2; let yy = base;
+        (m.partes || [m.total]).forEach((v, j) => { if (v <= 0.004) return; const hh = h * v / lim; doc.ret(cx - bw / 2, yy - hh, bw, hh, series ? series[j].cor : K.acc); yy -= hh; });
+        if (m.total > 0.004 && gw >= 34) doc.texto(cx, yy - 4, brl0(m.total), { tam: 6.4, b: true, al: 'c', cor: K.ink });
+        doc.texto(cx, base + 11, m.rotulo, { tam: 7, b: !!m.destaque, al: 'c', cor: m.destaque ? K.ink : K.sub });
+        if (m.marca) doc.texto(cx, base + 20, m.marca, { tam: 6, al: 'c', cor: m.marcaCor || K.bad, max: gw - 2 });
+      });
+      if (o.media > 0.004) {
+        const yy = base - h * o.media / lim;
+        doc.op(`${rgb(K.bad)} RG 0.6 w [3 2] 0 d ${num(X0)} ${num(PH - yy)} m ${num(PW - M)} ${num(PH - yy)} l S [] 0 d`);
+        doc.ret(M, yy - 9, G - 3, 18, '#ffffff');   // cobre o número do eixo que estiver ali
+        doc.texto(X0 - 6, yy - 1.5, 'média', { tam: 6, al: 'd', cor: K.bad });
+        doc.texto(X0 - 6, yy + 6.5, brl0(o.media), { tam: 6.2, b: true, al: 'd', cor: K.bad });
+      }
+      y = base + (meses.some(m => m.marca) ? 28 : 20);
+      if (series && series.length > 1) legenda(series);
+      y += 4;
+    }
+
+    /* capa */
+    pagina(true);
+    const r = d.resumo, series = d.cartoes.map((c, i) => ({ nome: c.nome, cor: corCartao(i) }));
+    doc.texto(M, 52, 'CONTROLE DE GASTOS', { tam: 7.5, b: true, cor: K.mute });
+    doc.texto(M, 84, 'Relatório dos cartões', { tam: 26, b: true, cor: K.ink });
+    doc.texto(M, 104, `${d.cartoes.length} ${d.cartoes.length === 1 ? 'cartão' : 'cartões'} · gerado em ${d.geradoEm}${d.nome ? ' · ' + d.nome : ''}`, { tam: 9, cor: K.sub, max: CW });
+    doc.ret(M, 116, 32, 2.5, K.acc);
+    y = 138;
+    kpis([
+      ['A pagar', brl(r.pend), `${r.nFat} ${r.nFat === 1 ? 'fatura' : 'faturas'} em aberto`],
+      ['Pago este mês', brl(r.pagoMes), r.pagoMes > 0.004 ? 'faturas do mês já pagas' : 'nenhuma fatura paga ainda', r.pagoMes > 0.004 ? K.good : K.ink],
+      ['Próxima fatura', r.prox ? brl(r.prox.v) : '—', r.prox ? `${r.prox.cartao} · vence ${r.prox.venc}` : 'nenhuma em aberto'],
+      ['Limite usado', r.lim ? pct(r.usoPct) : '—', r.lim ? `${brl(r.uso)} de ${brl(r.lim)}` : 'sem limite cadastrado', r.usoPct > 85 ? K.bad : K.ink],
+    ]);
+    nota('Valores do que já está lançado nos cartões: assinaturas que ainda não foram cobradas não entram em nenhuma parte deste relatório.');
+    if (r.vencidas > 0.004) nota(`Atenção: ${brl(r.vencidas)} em faturas vencidas e não pagas (entram no mês atual abaixo).`);
+
+    /* 1. quanto vou pagar por mês */
+    secao('Quanto vou pagar por mês', `Faturas pelo mês do vencimento: as ainda não pagas e, em ${r.mesAtual}, também as que você já pagou (em verde). Fatura vencida e não paga entra no mês atual.`, 150);
+    if (!d.meses.length) nota('Nenhuma fatura em aberto.');
+    else {
+      colunas(d.meses.slice(0, 12).map(m => ({ rotulo: m.rotulo, partes: m.partes, total: m.total,
+        marca: m.venc > 0.004 ? 'vencida' : m.pago > 0.004 ? (m.pago >= m.total - 0.004 ? 'pago' : 'pago ' + brl0(m.pago).replace('R$ ', '')) : '', marcaCor: m.venc > 0.004 ? K.bad : K.good })), series);
+      if (d.meses.length > 12) nota(`O gráfico mostra os próximos 12 meses; a tabela tem todos os ${d.meses.length}.`);
+      const nC = d.cartoes.length, wMes = 68, wTot = 72, wC = (CW - wMes - wTot) / nC, tam = nC > 6 ? 7.3 : 8.3;
+      const temPago = d.meses.some(m => m.pago > 0.004);
+      tabela([{ t: 'Mês', w: wMes }, ...d.cartoes.map(c => ({ t: c.nome, w: wC, al: 'd' })), { t: 'Total', w: wTot, al: 'd' }],
+        [...d.meses.map(m => [m.rotulo + (m.venc > 0.004 ? ' *' : ''), ...m.partes.map((v, i) => ({ v: val(v), cor: m.pagos[i] ? K.good : v > 0.004 ? K.ink : K.mute })), { v: val(m.total), b: true }]),
+          ...(temPago ? [{ cels: ['Já pago', ...d.cartoes.map((c, i) => ({ v: val(d.meses.reduce((s, m) => s + (m.pagos[i] ? m.partes[i] : 0), 0)), cor: K.good })), { v: val(r.pagoMes), cor: K.good, b: true }] }] : []),
+          { total: true, cels: [temPago ? 'Falta pagar' : 'Total', ...d.cartoes.map((c, i) => val(d.meses.reduce((s, m) => s + (m.pagos[i] ? 0 : m.partes[i]), 0))), val(d.meses.reduce((s, m) => s + m.total - m.pago, 0))] }],
+        { tam });
+      const obs = [];
+      if (temPago) obs.push('Em verde: faturas do mês atual que já foram pagas.');
+      if (d.meses.some(m => m.venc > 0.004)) obs.push('* inclui fatura vencida e ainda não paga.');
+      if (obs.length) nota(obs.join(' '));
+    }
+
+    /* 2. cartão por cartão */
+    secao('Cartão por cartão', 'Situação de cada cartão hoje e quanto passou por ele nos últimos 12 meses.', 90);
+    tabela([{ t: 'Cartão', w: 104 }, { t: 'Fecha · vence', w: 62 }, { t: 'Próxima fatura', w: 72, al: 'd' }, { t: 'Vence', w: 56, al: 'd' },
+      { t: 'A pagar', w: 72, al: 'd' }, { t: 'Limite usado', w: 69, al: 'd' }, { t: 'Gasto 12 meses', w: 80, al: 'd' }],
+      d.cartoes.map(c => [{ v: c.nome, b: true }, `dia ${c.fech} · ${c.venc}`, c.prox ? val(c.prox.v) : '—', c.prox ? { v: c.prox.venc, cor: c.prox.atrasada ? K.bad : K.ink } : '—',
+        val(c.pend), c.lim ? { v: pct(c.usoPct), cor: c.usoPct > 85 ? K.bad : K.ink } : '—', val(c.gasto12)]));
+    const usados = d.cartoes.map((c, i) => ({ nome: c.nome, v: c.gasto12, cor: corCartao(i), extra: pct(r.total12 > 0 ? c.gasto12 / r.total12 * 100 : 0) })).filter(x => x.v > 0.004).sort((a, b) => b.v - a.v);
+    if (usados.length) { subtitulo('Qual cartão mais usei'); barras(usados); }
+
+    /* 3. onde mais gastei */
+    secao('Onde mais gastei', `Compras nos cartões, por categoria, nas faturas dos últimos 12 meses · total ${brl(r.total12)}. Saldo anterior informado não entra.`, 60);
+    if (d.categorias.length) barras(d.categorias.map(c => ({ nome: c.nome, v: c.v, extra: pct(c.pct) })));
+    else nota('Nenhuma compra nos últimos 12 meses.');
+
+    /* 4. gastos mês a mês */
+    secao('Gastos mês a mês', 'Total das compras por fatura nos últimos 12 meses (pelo mês do vencimento), com a média do período.', 150);
+    colunas(d.hist.map(m => ({ rotulo: m.rotulo, partes: m.partes, total: m.total, destaque: m.atual })), series, { media: r.media });
+
+    /* 5. estatísticas */
+    secao('Estatísticas', null, 120);
+    const e = d.stats;
+    kpis([
+      ['Mês com mais gastos', e.maiorMes ? brl(e.maiorMes.v) : '—', e.maiorMes ? e.maiorMes.rotulo : ''],
+      ['Mês com menos gastos', e.menorMes ? brl(e.menorMes.v) : '—', e.menorMes ? e.menorMes.rotulo : ''],
+      ['Maior compra', e.maiorCompra ? brl(e.maiorCompra.v) : '—', e.maiorCompra ? e.maiorCompra.desc : ''],
+    ], 56);
+    kpis([
+      ['Compras em 12 meses', String(e.nCompras), e.nCompras ? `ticket médio ${brl(e.ticket)}` : ''],
+      ['Compras parceladas', pct(e.pctParcelado), 'do valor comprado em 12 meses'],
+      ['Estornos e reembolsos', brl(e.estornos), 'devolvidos nos 12 meses', e.estornos > 0.004 ? K.good : K.ink],
+    ], 56);
+    kpis([
+      ['Parcelamentos ativos', String(e.nParc), e.nParc ? `${brl(e.restante)} ainda a pagar` : 'nenhum'],
+      ['Gasto médio', brl(r.media), 'por mês nos cartões (12 meses)'],
+      ['Próximos 6 meses', brl(e.prox6), 'ainda a pagar, já lançado'],
+    ], 56);
+
+    /* 6. maiores compras */
+    if (d.maiores.length) {
+      secao('Maiores compras', 'Compras dos últimos 12 meses pela data da compra. Compra parcelada aparece uma vez, pelo total.', 80);
+      tabela([{ t: 'Data', w: 50 }, { t: 'Descrição', w: 168 }, { t: 'Cartão', w: 88 }, { t: 'Categoria', w: 92 }, { t: 'Parcelas', w: 45, al: 'd' }, { t: 'Total', w: 72, al: 'd' }],
+        d.maiores.map(m => [m.data, m.desc, m.cartao, { v: m.cat, cor: K.sub }, m.parc > 1 ? m.parc + 'x' : '', { v: val(m.v), b: true }]));
+    }
+
+    /* 7. parcelamentos */
+    if (d.parcelamentos.length) {
+      secao('Parcelamentos em andamento', 'Compras parceladas com parcelas ainda não pagas: a próxima parcela, quanto falta e em que fatura termina.', 80);
+      tabela([{ t: 'Descrição', w: 160 }, { t: 'Cartão', w: 88 }, { t: 'Próxima', w: 52, al: 'd' }, { t: 'Parcela', w: 68, al: 'd' }, { t: 'Falta pagar', w: 78, al: 'd' }, { t: 'Termina', w: 69, al: 'd' }],
+        [...d.parcelamentos.map(p => [p.desc, p.cartao, `${p.prox}/${p.n}`, val(p.valor), { v: val(p.falta), b: true }, p.fim]),
+          { total: true, cels: [`${d.parcelamentos.length} parcelamentos`, '', '', '', val(d.parcelamentos.reduce((s, p) => s + p.falta, 0)), ''] }]);
+    }
+
+    // rodapé
+    const n = doc.pags.length;
+    doc.pags.forEach((p, i) => {
+      doc.p = p;
+      doc.texto(M, PH - 22, 'Controle de Gastos · gerado no seu aparelho', { tam: 6.8, cor: K.mute });
+      doc.texto(PW - M, PH - 22, `${i + 1} / ${n}`, { tam: 6.8, cor: K.mute, al: 'd' });
+    });
+    return doc.bytes('Relatório dos cartões');
+  }
+
+  const api = { pdf, pdfCartoes, _t: { largura, cabe, quebrar, glifos, Doc } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   raiz.Relatorio = api;
 })(typeof window !== 'undefined' ? window : globalThis);

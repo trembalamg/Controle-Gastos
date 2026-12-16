@@ -16,7 +16,7 @@
 <script src="regras.js?v=c41ccdbeb9"></script>
 <script src="dinheiro.js?v=ed7894e870"></script>
 <script src="qrcode.js?v=06e384f414"></script>
-<script src="relatorio.js?v=3a4923bcf6"></script>
+<script src="relatorio.js?v=4ecdb5720f"></script>
 <!-- modo nuvem (GitHub Pages + repositório privado, dados criptografados): só liga em *.github.io ou com ?nuvem=1 -->
 <script src="nuvem.js?v=535683642a"></script>
 <link rel="manifest" href="manifest.webmanifest">
@@ -1660,6 +1660,7 @@ body:not([data-v="painel"]) #relAviso{display:none}
           <option value="nome">Nome (A–Z)</option>
           <option value="cad">Ordem de cadastro</option>
         </select>
+        <button class="btn" onclick="gerarPdfCartoes()" title="Relatório em PDF: quanto vou pagar por mês, por cartão, onde mais gastei">Gerar PDF</button>
         <button class="btn primary" onclick="openCard()">+ Novo cartão</button></div></div>
     <!-- resumo de todos os cartões (mesmo padrão do painel) -->
     <div class="card heroBig pHero" id="cHero">
@@ -1718,7 +1719,7 @@ body:not([data-v="painel"]) #relAviso{display:none}
   <!-- AJUSTES -->
   <section id="v-ajustes" class="view">
     <div class="ajustesLista">
-      <div class="pgHead fimAzul"><div><h2>Ajustes</h2><div class="small">Saldo, rendimento, calendário, backups, acesso pelo celular e categorias. Toque num item para abrir.</div><div class="small" id="ajVersao" data-v="cg-2026-12-09a">Versão do app: cg-2026-12-09a</div></div></div>
+      <div class="pgHead fimAzul"><div><h2>Ajustes</h2><div class="small">Saldo, rendimento, calendário, backups, acesso pelo celular e categorias. Toque num item para abrir.</div><div class="small" id="ajVersao" data-v="cg-2026-12-16a">Versão do app: cg-2026-12-16a</div></div></div>
       <div class="ajGrupo">Conta</div>
       <div class="card" data-dobra="aj-saldo" data-fechado="1" data-ico="saldo" style="--ic:var(--good)">
         <h3>Saldo da conta</h3><div class="sub">Informe quanto você tinha na conta em uma data. A partir dela, receitas somam e gastos subtraem automaticamente.</div>
@@ -4307,6 +4308,86 @@ async function gerarRelatorio(ini,fim){
     closeOv('ovRel'); toast('Relatório gerado: '+nome);
   }catch(e){ console.error(e); toast('Não foi possível gerar o relatório: '+(e.message||e)); }
   finally{ if(btn) btn.disabled=false; }
+}
+/* ---------- relatório dos cartões (PDF, aba Cartões) ----------
+ * Quanto vou pagar em cada mês (faturas não pagas, por cartão), situação de cada cartão, onde mais gastei, qual cartão
+ * mais usei, gastos mês a mês, estatísticas, maiores compras e parcelamentos. Desenho: Relatorio.pdfCartoes (relatorio.js).
+ * Histórico = faturas dos últimos 12 meses (até a do mês atual), sem saldo anterior/importados (mesma regra dos rankings). */
+function dadosCartoes(){
+  const td=today(), cym=curYM(), H0=addM(cym,-11), cs=state.config.cards, ix=new Map(cs.map((c,i)=>[c.id,i]));
+  const ehCompra=t=>!t.saldoInicial && !t.importado && !NAO_COMPRA.has(t.categoria);
+  // só o que já está lançado no cartão: assinatura (cobrança mensal) ainda não cobrada fica de fora de tudo
+  const CT=E.filter(t=>isCardTx(t) && ix.has(t.cartaoId) && !(t.recorrente && t.data>td)), noHist=t=>t.cashYM>=H0 && t.cashYM<=cym;
+  const zeros=()=>cs.map(()=>0), rot=ym=>ymLabel(ym);
+  // 1) por mês: faturas não pagas (vencida de mês passado entra no mês atual) + as do mês atual que já foram pagas
+  const mp={}; let vencidas=0, pagoMes=0, nFat=0;
+  const cartoes=cs.map((c,i)=>{
+    const f=faturasOf(c.id), inf=ccInfo(c);
+    for(const [ym,v] of Object.entries(f)){
+      const paga=!!fatPaga(c.id,ym), val=v.lanc;   // lanc = total sem as assinaturas ainda não cobradas
+      if(val<=0.004 || (paga && ym!==cym)) continue;
+      const k= ym<cym? cym : ym, m=mp[k]=mp[k]||{ym:k, partes:zeros(), pagos:cs.map(()=>false), total:0, venc:0, pago:0};
+      m.partes[i]+=val; m.total+=val;
+      if(paga){ m.pagos[i]=true; m.pago+=val; pagoMes+=val; continue; }
+      nFat++;
+      if(v.dueEf<td){ m.venc+=val; vencidas+=val; }
+    }
+    const gasto12=r2(CT.filter(t=>t.cartaoId===c.id && ehCompra(t) && noHist(t)).reduce((s,t)=>s+gval(t),0));
+    const prox = inf.prox? {v:inf.total, venc:dBR(inf.due), atrasada: inf.due<td} : null;
+    return {nome:c.nome, fech:c.fechamento, venc:c.vencimento, lim:inf.lim, pend:inf.pend, uso:inf.lim? r2(Math.max(0,inf.lim-inf.disp)) : 0,
+      usoPct: inf.lim? Math.max(0,inf.lim-inf.disp)/inf.lim*100 : null, prox, proxDue:inf.due, gasto12};
+  });
+  const meses=Object.values(mp).sort((a,b)=>a.ym.localeCompare(b.ym)).map(m=>({ym:m.ym, rotulo:rot(m.ym), partes:m.partes.map(r2), pagos:m.pagos, total:r2(m.total), venc:r2(m.venc), pago:r2(m.pago)}));
+  // 2) histórico de 12 meses por cartão e por categoria
+  const hist=[]; for(let ym=H0; ym<=cym; ym=addM(ym,1)) hist.push({ym, rotulo:rot(ym), partes:zeros(), total:0, atual:ym===cym});
+  const cat={}; let total12=0, estornos=0;
+  for(const t of CT) if(noHist(t) && ehCompra(t)){
+    const v=gval(t), h=hist.find(x=>x.ym===t.cashYM); h.partes[ix.get(t.cartaoId)]+=v; h.total+=v; total12+=v;
+    cat[t.categoria||'Outros']=(cat[t.categoria||'Outros']||0)+v; if(t.estorno) estornos+=t.valor;
+  }
+  for(const h of hist){ h.partes=h.partes.map(r2); h.total=r2(h.total); }
+  total12=r2(total12);
+  let ce=Object.entries(cat).filter(x=>x[1]>0.004).sort((a,b)=>b[1]-a[1]);
+  if(ce.length>10){ const resto=ce.slice(9).reduce((s,x)=>s+x[1],0); ce=ce.slice(0,9).concat([['Demais categorias',resto]]); }
+  const categorias=ce.map(([nome,v])=>({nome, v:r2(v), pct: total12>0? v/total12*100 : 0}));
+  const comGasto=hist.filter(h=>h.total>0.004);
+  const media=comGasto.length? r2(comGasto.reduce((s,h)=>s+h.total,0)/comGasto.length) : 0;
+  // 3) compras dos últimos 12 meses pela data (parcelada = 1 compra com o total)
+  const desde=addD(td,-365), g=new Map();
+  for(const t of CT) if(ehCompra(t) && !t.estorno && !t.recorrente && t.data>=desde && t.data<=td){
+    const k=(t.grupo&&t.parcelas>1)? 'g:'+t.grupo : 't:'+t.id; if(!g.has(k)) g.set(k,{t, v:0}); g.get(k).v+=t.valor; }
+  const compras=[...g.values()].map(x=>({data:dBR(x.t.data), desc:x.t.descricao||x.t.categoria, cartao:cardById(x.t.cartaoId)?.nome||'', cat:x.t.categoria||'', parc:x.t.parcelas||1, v:r2(x.v)}));
+  const valorComprado=compras.reduce((s,x)=>s+x.v,0), valorParc=compras.filter(x=>x.parc>1).reduce((s,x)=>s+x.v,0);
+  const maiores=[...compras].sort((a,b)=>b.v-a.v).slice(0,10);
+  // 4) parcelamentos com parcelas ainda não pagas
+  const pg=new Map();
+  for(const t of CT) if(t.grupo && t.parcelas>1 && !t.recorrente && !t.estorno && ehCompra(t)){ if(!pg.has(t.grupo)) pg.set(t.grupo,[]); pg.get(t.grupo).push(t); }
+  const parcelamentos=[];
+  for(const l of pg.values()){
+    const ab=l.filter(t=>!fatPaga(t.cartaoId,t.cashYM)).sort((a,b)=>a.cashYM.localeCompare(b.cashYM)||(a.parcela||0)-(b.parcela||0)); if(!ab.length) continue;
+    const p=ab[0], fim=l.reduce((m,t)=>t.cashYM>m? t.cashYM : m, '');
+    parcelamentos.push({desc:p.descricao||p.categoria, cartao:cardById(p.cartaoId)?.nome||'', prox:p.parcela||1, n:p.parcelas, valor:p.valor, falta:r2(ab.reduce((s,t)=>s+t.valor,0)), fim:rot(fim)});
+  }
+  parcelamentos.sort((a,b)=>b.falta-a.falta);
+  const fimMeses=addM(cym,5), ordM=[...comGasto].sort((a,b)=>b.total-a.total);
+  const lim=r2(cartoes.reduce((s,c)=>s+(c.lim||0),0)), uso=r2(cartoes.reduce((s,c)=>s+(c.lim? c.uso:0),0));
+  const prox=cartoes.filter(c=>c.prox).sort((a,b)=>a.proxDue.localeCompare(b.proxDue))[0];
+  return { geradoEm:`${dBRl(td)} às ${pad(new Date().getHours())}:${pad(new Date().getMinutes())}`, nome:(typeof TRAVA!=='undefined'&&TRAVA&&TRAVA.nome)||'',
+    resumo:{ pend:r2(cartoes.reduce((s,c)=>s+c.pend,0)), nFat, prox: prox? {v:prox.prox.v, venc:prox.prox.venc, cartao:prox.nome} : null,
+      lim, uso, usoPct: lim? uso/lim*100 : null, media, total12, vencidas:r2(vencidas), pagoMes:r2(pagoMes), mesAtual:ymLabel(cym,true) },
+    meses, cartoes, hist, categorias,
+    stats:{ maiorMes: ordM[0]? {v:ordM[0].total, rotulo:ymLabel(ordM[0].ym,true)} : null, menorMes: ordM.length>1? {v:ordM[ordM.length-1].total, rotulo:ymLabel(ordM[ordM.length-1].ym,true)} : null,
+      maiorCompra: maiores[0]? {v:maiores[0].v, desc:maiores[0].desc} : null, nCompras:compras.length, ticket: compras.length? r2(valorComprado/compras.length) : 0,
+      pctParcelado: valorComprado>0? valorParc/valorComprado*100 : 0, estornos:r2(estornos),
+      nParc:parcelamentos.length, restante:r2(parcelamentos.reduce((s,p)=>s+p.falta,0)),
+      prox6:r2(meses.filter(m=>m.ym<=fimMeses).reduce((s,m)=>s+m.total-m.pago,0)) },
+    maiores, parcelamentos };
+}
+function gerarPdfCartoes(){
+  if(!state.config.cards.length) return toast('Cadastre um cartão primeiro');
+  if(typeof Relatorio==='undefined' || !Relatorio.pdfCartoes) return toast('Não foi possível carregar o gerador de PDF. Recarregue a página.');
+  try{ const nome=`Relatorio-cartoes-${today()}.pdf`; baixarArquivo(Relatorio.pdfCartoes(dadosCartoes()), nome, 'application/pdf'); toast('Relatório gerado: '+nome); }
+  catch(e){ console.error(e); toast('Não foi possível gerar o relatório: '+(e.message||e)); }
 }
 // fim do mês: no primeiro acesso do mês seguinte aparece o aviso "relatório de <mês> pronto" (um toque baixa o PDF)
 function relVisto(ym){ try{ localStorage.setItem('cg_relVisto', ym); }catch(_){} renderRelAviso(); }
