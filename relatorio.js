@@ -221,6 +221,15 @@
       ['RENDIMENTOS', brl(r.rendTotal), `Conta ${brl(r.rendConta)} · caixinhas ${brl(r.rendCx)}`, C.bom],
       ['PATRIMÔNIO', brl(r.patrimonio), `Conta + caixinhas${r.din ? ' + dinheiro' : ''} · ${brlS(r.patrimonioVar)}`],
     ]);
+    if (d.divididas) {
+      const v = d.divididas;
+      caixas([
+        ['DIVIDIDO COM OUTRAS PESSOAS', brl(v.outros), 'parte dos outros nos gastos do período (cartão: mês da fatura)'],
+        ['DEVOLVIDO NO PERÍODO', brl(v.recebido), 'já entrou no saldo', C.bom],
+        ['FALTA RECEBER', brl(v.pend), v.pessoas ? `hoje, de ${v.pessoas} pessoa${v.pessoas > 1 ? 's' : ''}` : 'ninguém te deve', v.pend > 0.004 ? C.ruim : C.txt],
+      ]);
+      paragrafo('Despesas divididas: gastos, categorias e resultado contam só a sua parte. Devoluções entram no saldo, mas não como receita. Saldo, faturas e extrato mostram o valor integral.', { tam: 8, cor: C.mudo });
+    }
     if (d.destaques && d.destaques.length) for (const t of d.destaques) paragrafo('• ' + t, { tam: 9.5, depois: 1 });
     y += 4;
 
@@ -523,7 +532,7 @@
     if (usados.length) { subtitulo('Qual cartão mais usei'); barras(usados); }
 
     /* 3. onde mais gastei */
-    secao('Onde mais gastei', `Compras nos cartões, por categoria, nas faturas dos últimos 12 meses · total ${brl(r.total12)}. Saldo anterior informado não entra.`, 60);
+    secao('Onde mais gastei', `Compras nos cartões, por categoria, nas faturas dos últimos 12 meses · total ${brl(r.totalCat != null ? r.totalCat : r.total12)}. Saldo anterior informado não entra.${r.divididas && r.divididas.outros12 > 0.004 ? ' Despesa dividida conta só a sua parte.' : ''}`, 60);
     if (d.categorias.length) barras(d.categorias.map(c => ({ nome: c.nome, v: c.v, extra: pct(c.pct) })));
     else nota('Nenhuma compra nos últimos 12 meses.');
 
@@ -548,6 +557,11 @@
       ['Parcelamentos ativos', String(e.nParc), e.nParc ? `${brl(e.restante)} ainda a pagar` : 'nenhum'],
       ['Gasto médio', brl(r.media), 'por mês nos cartões (12 meses)'],
       ['Próximos 6 meses', brl(e.prox6), 'ainda a pagar, já lançado'],
+    ], 56);
+    if (r.divididas) kpis([
+      ['Dividido com outras pessoas', brl(r.divididas.outros12), 'nas compras dos 12 meses'],
+      ['Sua parte', brl(r2(r.total12 - r.divididas.outros12)), 'das compras dos 12 meses'],
+      ['Falta receber', brl(r.divididas.pend), 'a fatura continua com o valor inteiro', r.divididas.pend > 0.004 ? K.bad : K.ink],
     ], 56);
 
     /* 6. maiores compras */

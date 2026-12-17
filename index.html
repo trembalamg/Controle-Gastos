@@ -16,7 +16,7 @@
 <script src="regras.js?v=c41ccdbeb9"></script>
 <script src="dinheiro.js?v=ed7894e870"></script>
 <script src="qrcode.js?v=06e384f414"></script>
-<script src="relatorio.js?v=4ecdb5720f"></script>
+<script src="relatorio.js?v=d7ce6653d1"></script>
 <!-- modo nuvem (GitHub Pages + repositório privado, dados criptografados): só liga em *.github.io ou com ?nuvem=1 -->
 <script src="nuvem.js?v=535683642a"></script>
 <link rel="manifest" href="manifest.webmanifest">
@@ -120,6 +120,21 @@ body{font-family:Manrope,system-ui,sans-serif;background:var(--bg);color:var(--t
 .hbar{display:grid;grid-template-columns:minmax(90px,160px) 1fr auto;gap:12px;align-items:center;padding:8px 0;font-size:13px}
 .hbar .bar{margin:0}
 .devbox{border:1px dashed var(--line);border-radius:12px;padding:12px 12px 2px;margin-bottom:12px}
+/* despesa dividida: formulário, resumo e tela Divisões */
+.divSec{border:1px dashed var(--line);border-radius:12px;padding:12px;margin:0 0 12px}
+.divRow{display:grid;grid-template-columns:minmax(0,1fr) 128px 44px;gap:8px;align-items:center;margin-bottom:8px}
+.divRow input{min-width:0}
+.divRow .eu{padding:8px 12px;font-weight:600}
+.divRow .euV{padding:8px 12px;text-align:right;font-weight:700}
+.divRow .rm{min-height:44px}
+.divRes{background:var(--surface-2);border-radius:12px;padding:12px;font-size:13px;margin-top:8px}
+.divRes .l{display:flex;justify-content:space-between;gap:8px;padding:2px 0}
+.divRes .tot{border-top:1px solid var(--line);margin-top:4px;padding-top:8px;font-weight:700}
+.divRes .err{color:var(--bad);font-weight:600;margin-top:4px}
+.pill.divPill{background:color-mix(in srgb,var(--s1) 16%,transparent);color:color-mix(in srgb,var(--s1) 72%,var(--text))}
+.dvHist td{vertical-align:top}
+@media (max-width:520px){ .divRow{grid-template-columns:minmax(0,1fr) 104px 44px} }
+
 .devbox .ttl{font-weight:700;font-size:13px;margin-bottom:2px}
 /* acentos azul/branco */
 .brand .logo{background:var(--brand)!important;color:var(--brand-ink)!important}
@@ -1161,7 +1176,7 @@ body[data-v="painel"] #pgTitle{display:none}
   .heroKpis.k3,.heroKpis.k4{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
   .rCats>h3,.rCats>.small{padding-right:72px}
   .cardsgrid>.card{padding:16px}
-  #v-lancamentos .pgHead>.btn.primary{display:none}   /* no celular o + flutuante já lança */
+  #v-lancamentos .pgHead .btn.primary{display:none}   /* no celular o + flutuante já lança */
   #v-lancamentos .filters #fMonth,#v-lancamentos .filters #fBusca{flex:1 1 100%!important;min-width:0}
   #v-lancamentos .filters #fMaisBtn{margin-left:auto}
   #v-receitas .monthbar{flex-wrap:wrap}
@@ -1569,7 +1584,7 @@ body:not([data-v="painel"]) #relAviso{display:none}
   <!-- LANÇAMENTOS -->
   <section id="v-lancamentos" class="view">
     <div class="pgHead"><div><h2>Lançamentos</h2><div class="small">Tudo o que entra e sai, com filtros. Toque numa linha para editar.</div></div>
-      <button class="btn primary" onclick="openTx('despesa')">+ Lançar</button></div>
+      <div class="pgAct"><button class="btn" onclick="openDivisoes()" title="Despesas divididas com outras pessoas: quem te deve e o que já devolveu">Divisões</button><button class="btn primary" onclick="openTx('despesa')">+ Lançar</button></div></div>
     <!-- resumo do que está filtrado (mesmo padrão do painel: número grande, barra e indicadores) -->
     <div class="card heroBig pHero">
       <div class="ill" data-ill="chart" aria-hidden="true"></div>
@@ -1719,7 +1734,7 @@ body:not([data-v="painel"]) #relAviso{display:none}
   <!-- AJUSTES -->
   <section id="v-ajustes" class="view">
     <div class="ajustesLista">
-      <div class="pgHead fimAzul"><div><h2>Ajustes</h2><div class="small">Saldo, rendimento, calendário, backups, acesso pelo celular e categorias. Toque num item para abrir.</div><div class="small" id="ajVersao" data-v="cg-2026-12-16a">Versão do app: cg-2026-12-16a</div></div></div>
+      <div class="pgHead fimAzul"><div><h2>Ajustes</h2><div class="small">Saldo, rendimento, calendário, backups, acesso pelo celular e categorias. Toque num item para abrir.</div><div class="small" id="ajVersao" data-v="cg-2026-12-17a">Versão do app: cg-2026-12-17a</div></div></div>
       <div class="ajGrupo">Conta</div>
       <div class="card" data-dobra="aj-saldo" data-fechado="1" data-ico="saldo" style="--ic:var(--good)">
         <h3>Saldo da conta</h3><div class="sub">Informe quanto você tinha na conta em uma data. A partir dela, receitas somam e gastos subtraem automaticamente.</div>
@@ -1896,6 +1911,17 @@ body:not([data-v="painel"]) #relAviso{display:none}
   <div id="fisBox" class="f">
     <label class="chk"><input type="checkbox" id="txFisico"> <span><span class="inIc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg></span> Recebi em dinheiro físico (não entra no saldo da conta)</span></label>
     <div class="hint">Fica separado como "Dinheiro físico". Quando depositar, use "Depositei" no painel.</div>
+  </div>
+  <div id="divBox" class="f">
+    <label class="chk"><input type="checkbox" id="txDiv"> <span><span class="inIc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-5.5 6-5.5s6 2.2 6 5.5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14.6c2.6.2 4.5 2.1 4.5 4.9"/></svg></span> Dividir esta despesa com alguém</span></label>
+    <div class="divSec" id="divSec" hidden>
+      <div class="seg" id="divModo" style="margin-bottom:12px"><button type="button" data-m="igual">Partes iguais</button><button type="button" data-m="manual">Valores diferentes</button></div>
+      <div id="divLista"></div>
+      <button type="button" class="btn sm" id="divAdd">+ Adicionar pessoa</button>
+      <datalist id="divNomesDL"></datalist>
+      <div class="divRes" id="divRes" aria-live="polite"></div>
+      <div class="hint">A fatura e o saldo continuam com o valor inteiro (você paga tudo ao banco). Nos gastos, gráficos e relatórios conta só a sua parte. O que as pessoas devem aparece em <b>Divisões</b>.</div>
+    </div>
   </div>
   <div class="preview" id="txPrev"></div>
   <div class="mfoot">
@@ -2096,6 +2122,24 @@ body:not([data-v="painel"]) #relAviso{display:none}
   <div id="detBody"></div>
   <div class="mfoot"><span id="detActions" style="margin-right:auto"></span><button class="btn" onclick="closeOv('ovDet')">Fechar</button></div>
 </div></div>
+
+<!-- Despesas divididas: quem me deve, o que já devolveu -->
+<div class="ov" id="ovDiv"><div class="modal" style="max-width:680px">
+  <h2 id="dvTitle">Despesas divididas</h2>
+  <div id="dvBody"></div>
+  <div class="mfoot"><span id="dvActions" style="margin-right:auto;display:flex;gap:8px;flex-wrap:wrap"></span><button class="btn" onclick="closeOv('ovDiv')">Fechar</button></div>
+</div></div>
+<div class="ov" id="ovReceb"><form class="modal" id="rcForm" onsubmit="return false" style="max-width:480px">
+  <h2 id="rcTitle">Registrar recebimento</h2>
+  <div class="small" id="rcInfo" style="margin:-8px 0 12px"></div>
+  <div class="frow">
+    <div class="f"><label for="rcValor">Quanto recebi (R$)</label><input id="rcValor" inputmode="decimal"></div>
+    <div class="f"><label for="rcData">Data em que recebi</label><input id="rcData" type="date"></div>
+  </div>
+  <label class="chk"><input type="checkbox" id="rcFisico"> <span>Recebi em dinheiro físico (não entra no saldo da conta)</span></label>
+  <div class="hint" id="rcHint">Entra no saldo da conta nesta data. Não conta como receita: o gasto já considera só a sua parte.</div>
+  <div class="mfoot"><button type="button" class="btn" onclick="closeOv('ovReceb')">Cancelar</button><button type="submit" class="btn primary">Marcar como recebido</button></div>
+</form></div>
 
 <!-- Modal fatura -->
 <div class="ov" id="ovFat"><div class="modal" style="max-width:560px">
@@ -3119,6 +3163,7 @@ function renderAlerts(){
     ${list.join('')}${rows.length>4?`<div class="mt"><button class="linkish" onclick="alertsOpen=!alertsOpen;renderAlerts()">${alertsOpen?'Mostrar menos':`Ver todos (${rows.length})`}</button></div>`:''}</div>`;
 }
 let E=[]; // enriched
+let EA=[]; // visão pessoal (gasto dividido = só a sua parte; devolução de pessoa fora das receitas): usada nas análises
 // caixinhas: CXM = movimentações marcadas como "saiu/voltou para a conta" ({saida, v} com o sinal do saldo em conta);
 // CXS = cálculo das caixinhas (zerado a cada render)
 let CXM=[], CXS=null;
@@ -3138,6 +3183,85 @@ const temDinheiro = () => depositos().length>0 || E.some(t=>!naConta(t));
 const isEstorno = t => t.tipo==='despesa' && !!t.estorno;
 const gval = t => t.estorno ? -t.valor : t.valor;   // valor líquido de um gasto
 const signed = t => t.tipo==='receita'? t.valor : -gval(t);
+
+/* ---------- despesas divididas com outras pessoas ----------
+ * Gasto:        t.div = {modo:'igual'|'manual', p:[{n:'Maria', v:250}]}. v = parte da pessoa NESTE lançamento
+ *               (compra parcelada: cada parcela guarda a parte dela; somando as parcelas dá o que a pessoa deve).
+ *               t.valor continua o valor INTEGRAL: fatura, limite, saldo e "saiu da conta" não mudam.
+ * Recebimento:  receita com t.reemb = {n:'Maria', a:[{k:'g:<grupo>'|'t:<id>', v:250}]} (a = para qual dívida foi).
+ *               Entra no saldo da conta na data dela, mas NÃO é receita nas análises: o gasto já conta só a sua
+ *               parte, e somar a devolução como receita contaria o mesmo dinheiro duas vezes.
+ * Dívida:       uma por compra (parcelada = uma só, pelo grupo) e uma por cobrança mensal/repetição. Só passa a existir
+ *               na data da compra/cobrança: assinatura ainda não cobrada não gera dívida.
+ * Gasto pessoal = valor − partes das outras pessoas. Análises (painel, gráficos, relatórios) usam EA, a "visão pessoal". */
+const divOutros = t => t && t.tipo==='despesa' && t.div && Array.isArray(t.div.p) ? r2(t.div.p.reduce((s,x)=>s+(+x.v||0),0)) : 0;
+const minhaParte = t => r2(t.valor - divOutros(t));
+const temDiv = t => divOutros(t) > 0.004;
+const divKey = t => (t.grupo && !t.recorrente && t.parcelas>1) ? 'g:'+t.grupo : 't:'+t.id;
+const pessoaKey = n => normTxt(String(n||'').trim()).replace(/\s+/g,' ');
+const CAT_DEVOL = 'Devolução de despesa dividida';
+// visão pessoal: gasto dividido vale só a sua parte (valorTotal guarda o integral); devolução de pessoa não é receita
+function visaoPessoal(l){
+  const out=[];
+  for(const t of l){ if(t.tipo==='receita' && t.reemb) continue;
+    out.push(temDiv(t)? {...t, valor:minhaParte(t), valorTotal:t.valor} : t); }
+  return out;
+}
+// divide um total em partes iguais entre você e n pessoas; o centavo que sobra fica com você
+function divIgual(total, n){ const cada=Math.floor(Math.round(total*100)/(n+1))/100; return {cada, eu:r2(total-cada*n)}; }
+// espalha a parte de cada pessoa pelos lançamentos de uma compra/série, na proporção do valor de cada um.
+// porCompra (parcelado): pessoas[i].v = total da compra; a última parcela leva o arredondamento (a soma fecha exata).
+// senão (cobrança mensal, repetição): pessoas[i].v vale para cada lançamento (que tem valor `base`).
+function repartirDiv(itens, pessoas, base, modo, porCompra){
+  const res=itens.map(()=>[]);
+  for(const p of pessoas){ let acum=0;
+    itens.forEach((it,j)=>{
+      let v = porCompra && j===itens.length-1 ? r2(p.v-acum) : r2(base>0? it.valor*p.v/base : 0);
+      v=Math.max(0,Math.min(v,it.valor)); acum=r2(acum+v); res[j].push({n:p.n, v}); }); }
+  // nunca deixa a parte dos outros passar do valor do lançamento (arredondamento)
+  itens.forEach((it,j)=>{ let ex=r2(res[j].reduce((s,x)=>s+x.v,0)-it.valor); for(let i=res[j].length-1; ex>0.004 && i>=0; i--){ const c=Math.min(ex,res[j][i].v); res[j][i].v=r2(res[j][i].v-c); ex=r2(ex-c); } });
+  return res.map(l=>{ const p=l.filter(x=>x.v>0.004); return p.length? {modo, p} : null; });
+}
+// todas as dívidas e recebimentos, por pessoa (calculado uma vez por desenho da tela)
+let DV=null;
+function divCalc(){
+  if(DV) return DV;
+  const td=today(), P=new Map();
+  const pes=n=>{ const k=pessoaKey(n); if(!P.has(k)) P.set(k,{k, nome:String(n).trim(), dividas:new Map(), recs:[], deve:0, recebido:0, pend:0, credito:0, futuro:0, nFut:0}); return P.get(k); };
+  for(const t of state.tx) if(t.tipo==='despesa' && temDiv(t)){
+    const k=divKey(t);
+    for(const x of t.div.p){ if(!(+x.v>0.004)) continue; const p=pes(x.n);
+      if(t.data>td){ p.futuro=r2(p.futuro+x.v); p.nFut++; continue; }   // cobrança que ainda não aconteceu
+      let d=p.dividas.get(k); if(!d){ d={k, t, txs:[], deve:0, rec:0, total:0, minha:0, recs:[]}; p.dividas.set(k,d); }
+      d.txs.push(t); d.deve=r2(d.deve+(+x.v)); d.total=r2(d.total+t.valor); d.minha=r2(d.minha+minhaParte(t));
+      if((t.parcela||1)<(d.t.parcela||1)) d.t=t; } }
+  for(const t of state.tx) if(t.tipo==='receita' && t.reemb && t.reemb.n){
+    const p=pes(t.reemb.n); p.recs.push(t); p.recebido=r2(p.recebido+t.valor);
+    let sobra=r2(t.valor);
+    for(const a of (t.reemb.a||[])){ const v=Math.min(+a.v||0, sobra); if(!(v>0)) continue; sobra=r2(sobra-v);
+      const d=p.dividas.get(a.k); if(d){ d.rec=r2(d.rec+v); d.recs.push({t, v}); } else p.credito=r2(p.credito+v); }   // despesa apagada: vira crédito
+    if(sobra>0.004) p.credito=r2(p.credito+sobra); }
+  const pessoas=[...P.values()].map(p=>{
+    let pendBruto=0;
+    for(const d of p.dividas.values()){
+      const ex=r2(d.rec-d.deve); if(ex>0.004){ p.credito=r2(p.credito+ex); d.rec=d.deve; }   // recebeu mais do que deve agora (divisão mudou)
+      d.pend=r2(d.deve-d.rec); d.status = d.pend<=0.004? 'recebido' : d.rec>0.004? 'parcial' : 'pendente';
+      p.deve=r2(p.deve+d.deve); pendBruto=r2(pendBruto+d.pend); }
+    p.pend=r2(Math.max(0,pendBruto-p.credito)); p.creditoLivre=r2(Math.max(0,p.credito-pendBruto));
+    p.lista=[...p.dividas.values()].sort((a,b)=>b.t.data.localeCompare(a.t.data));
+    p.recs.sort((a,b)=>b.data.localeCompare(a.data)||String(b.id).localeCompare(String(a.id)));
+    return p; }).filter(p=>p.lista.length||p.recs.length||p.futuro>0).sort((a,b)=>b.pend-a.pend||a.nome.localeCompare(b.nome,'pt-BR'));
+  const tot={ deve:r2(pessoas.reduce((s,p)=>s+p.deve,0)), recebido:r2(pessoas.reduce((s,p)=>s+p.recebido,0)), pend:r2(pessoas.reduce((s,p)=>s+p.pend,0)),
+    futuro:r2(pessoas.reduce((s,p)=>s+p.futuro,0)), credito:r2(pessoas.reduce((s,p)=>s+p.creditoLivre,0)) };
+  return DV={pessoas, by:k=>P.get(k), tot};
+}
+// etiqueta "dividida" nas listas (t pode ser da visão pessoal: valorTotal = integral)
+function divTag(t){ if(!(t && t.div && temDiv({...t, tipo:'despesa', valor:t.valorTotal??t.valor}))) return t&&t.reemb? ` <span class="pill tag ok" title="Devolução de ${esc(t.reemb.n)}: entra no saldo, não conta como receita">devolução</span>` : '';
+  const quem=t.div.p.map(x=>`${x.n} ${brl(x.v)}`).join(', ');
+  return ` <span class="pill divPill" title="Dividida: ${esc(quem)}. Sua parte: ${brl(r2((t.valorTotal??t.valor)-divOutros({...t,tipo:'despesa'})))}">dividida</span>`; }
+const divPend = () => state.tx.some(t=>t.div||t.reemb) ? divCalc().tot.pend : 0;
+// nomes já usados (para sugerir no formulário)
+const divNomes = () => { const m=new Map(); for(const t of state.tx){ for(const x of (t.div&&t.div.p)||[]) m.set(pessoaKey(x.n), String(x.n).trim()); if(t.reemb&&t.reemb.n) m.set(pessoaKey(t.reemb.n), String(t.reemb.n).trim()); } return [...m.values()].sort((a,b)=>a.localeCompare(b,'pt-BR')); };
 const fmtGasto = t => t.estorno ? `<span class="pos">−${brl(t.valor).replace('R$ ','R$ ')}</span>` : brl(t.valor);
 function balanceAt(dateEnd){ // saldo ao fim do dia dateEnd
   const ref=state.config.saldoRefData, base=+state.config.saldoRef||0; let b=base;
@@ -3335,7 +3459,7 @@ function renderRend(){
       return `<tr><td class="num small">${dBR(d)}</td><td class="r num small">${brl(x.base)}</td><td class="r num small">${brl(x.bruto)}</td><td class="r num"><b>${brl(x.v)}</b></td><td class="r num small">${pc!=null?pc.toFixed(0)+'%':'—'}</td><td class="r"><button class="linkish" title="remover" onclick="rmRendReal('${d}')">×</button></td></tr>`}).join('')}</tbody></table>
       <div class="small">Os valores reais substituem o cálculo naqueles dias, e o ajuste vale para os outros dias.</div>`:''}`;
 }
-const monthTotals = ym => { let rec=0,gas=0; for(const t of E) if(t.cashYM===ym){ if(t.tipo==='receita') rec+=t.valor; else gas+=gval(t); } return {rec:r2(rec),gas:r2(gas)}; };
+const monthTotals = ym => { let rec=0,gas=0; for(const t of EA) if(t.cashYM===ym){ if(t.tipo==='receita') rec+=t.valor; else gas+=gval(t); } return {rec:r2(rec),gas:r2(gas)}; };
 function formaLabel(t){ if(t.tipo==='receita') return '—'; if(t.forma==='cartao'){ const c=cardById(t.cartaoId); return c?c.nome:'Cartão removido'; } return FORMAS[t.forma]||t.forma; }
 
 /* ---------- render ---------- */
@@ -3345,13 +3469,13 @@ function render(){ if(_rq) return; _rq=requestAnimationFrame(()=>{ _rq=0; render
 function renderNow(){
   if(!state.ready.cfg || !state.ready.tx) return;
   $('loading').style.display='none';
-  E = state.tx.map(enrich); applySaida(); RC=null; CXS=null; FR=null;
+  E = state.tx.map(enrich); applySaida(); EA = visaoPessoal(E); RC=null; CXS=null; FR=null; DV=null;
   CXM=[...cxContaMovs(), ...depositos().map(d=>({saida:d.data, v:+d.valor, tipo:'dep'}))];   // depósito de dinheiro físico entra na conta
   if(!state.month) state.month=curYM();
   route();
   // cada parte da tela é desenhada separadamente: um erro numa delas não apaga as outras (e é avisado, não escondido)
   const falhas=[];
-  for(const [nome,fn] of [['Alertas',renderAlerts],['Relatório',renderRelAviso],['Painel',renderDash],['Lançamentos',renderTxList],['Receitas',renderReceitas],['Cartões',renderCards],['Caixinhas',renderCaixinhas],['Ajustes',renderAjustes]]){
+  for(const [nome,fn] of [['Divisões',()=>{ if($('ovDiv')?.classList.contains('show')) renderDivisoes(); }],['Alertas',renderAlerts],['Relatório',renderRelAviso],['Painel',renderDash],['Lançamentos',renderTxList],['Receitas',renderReceitas],['Cartões',renderCards],['Caixinhas',renderCaixinhas],['Ajustes',renderAjustes]]){
     try{ fn(); }catch(e){ console.error('Erro ao desenhar '+nome,e); falhas.push(nome); }
   }
   if(falhas.length) banner(`Não foi possível mostrar: ${falhas.join(', ')}. Seus dados não foram alterados; recarregue a página (Ctrl+F5). Detalhes no console do navegador.`);
@@ -3389,13 +3513,15 @@ function renderDash(){
     + (cxTot!=null? `<br><a href="#caixinhas" style="color:inherit">Caixinhas: <b class="num">${brl(cxTot)}</b> (fora do saldo) · conta + caixinhas: <b class="num">${brl(r2(saldo+cxTot))}</b></a>` : '')
     + (()=>{ const r=cxReserva(); if(!r) return ''; const p=progressoMeta(r,td);   // resumo da reserva de emergência (as ações ficam na aba Caixinhas)
         return `<br><a href="#caixinhas" style="color:inherit">Reserva de emergência: <b class="num">${brl(p.saldo)}</b> de ${brl(p.valor)} · ${pctBR(p.pct)}%${p.atingida?' · meta atingida':` · faltam ${brl(p.falta)}`} ›</a>`; })()
+    + (()=>{ const p=divPend(); return p>0.004? `<br><button class="linkish" style="font-size:inherit" title="Despesas divididas: quem ainda te deve" onclick="openDivisoes()">A receber de pessoas: <b class="num">${brl(p)}</b> (ainda não está no saldo) ›</button>` : ''; })()
     + (temDinheiro()? `<br><button class="linkish" style="font-size:inherit" title="Ver o dinheiro físico e registrar depósito" onclick="openDin()"><span class="inIc">${IC.cash}</span> Dinheiro físico: <b class="num">${brl(dinSaldo(td))}</b> (fora da conta) ›</button>` : '');
   const endYM = ym<cym ? ym : ym; const prev=balanceAt(`${endYM}-${pad(dim(endYM))}`);
   $('kPrev').textContent=brl(prev); $('kPrev').className='val num '+(prev<0?'neg':'');
-  $('kPrevFoot').textContent = ym<cym ? `Saldo no fim de ${ymLabel(ym)}` : ym===cym ? `Diferença de ${brl(r2(prev-saldo))} até dia ${dim(ym)}` : `Previsão para ${ymLabel(ym)}`;
+  $('kPrevFoot').textContent = (ym<cym ? `Saldo no fim de ${ymLabel(ym)}` : ym===cym ? `Diferença de ${brl(r2(prev-saldo))} até dia ${dim(ym)}` : `Previsão para ${ymLabel(ym)}`)
+    + (ym>=cym && divPend()>0.004 ? ` · sem contar ${brl(divPend())} que pessoas te devem` : '');
   const mt=monthTotals(ym), pm=monthTotals(addM(ym,-1));
   // Recebido no mês = só receitas marcadas como recebidas ("Recebi"); embaixo, o que ainda falta receber no mês
-  const recDoMes=m=>E.filter(t=>t.tipo==='receita'&&t.data.slice(0,7)===m);
+  const recDoMes=m=>EA.filter(t=>t.tipo==='receita'&&t.data.slice(0,7)===m);
   const rM=recDoMes(ym), got=r2(sum(rM.filter(isDone))), falta=rM.filter(t=>!isDone(t)), faltaV=r2(sum(falta));
   const gotPrev=r2(sum(recDoMes(addM(ym,-1)).filter(isDone)));
   $('kRec').textContent=brl(got); $('kGas').textContent=brl(mt.gas);
@@ -3416,7 +3542,7 @@ function renderDash(){
   $('kResFoot').textContent = mt.rec? `${res>=0?'Sobrou':'Faltou'} ${Math.abs(res/mt.rec*100).toFixed(0)}% da receita` : '';
   // cartão principal: tendência (quanto da receita do mês sobra) e barra do mês em segmentos:
   // gastos no cartão · gastos fora do cartão · sobra (mesmos números de "Gasto no mês" e "Resultado do mês")
-  { let gCard=0, gConta=0; for(const t of E) if(t.tipo==='despesa' && t.cashYM===ym){ if(isCardTx(t)) gCard+=gval(t); else gConta+=gval(t); }
+  { let gCard=0, gConta=0; for(const t of EA) if(t.tipo==='despesa' && t.cashYM===ym){ if(isCardTx(t)) gCard+=gval(t); else gConta+=gval(t); }
     const base=Math.max(mt.rec,mt.gas)||1, w=v=>Math.max(0,Math.min(100,v/base*100)).toFixed(1)+'%', hb=$('heroBar');
     if(hb){ const [a,b,c]=hb.children||[]; if(a) a.style.width=w(gCard); if(b) b.style.width=w(gConta); if(c) c.style.width=w(Math.max(0,res)); hb.classList.toggle('neg',res<0); }
     const up=res>=0, pct=mt.rec? Math.abs(res/mt.rec*100).toFixed(0) : null;
@@ -3457,7 +3583,7 @@ function renderDash(){
   // categories
   const range12 = new Set(months);
   const inScope = (t,scope) => scope==='mes'? t.cashYM===ym : range12.has(t.cashYM);
-  const cat={}; for(const t of E) if(t.tipo==='despesa' && inScope(t,state.catScope)) cat[t.categoria||'Outros']=(cat[t.categoria||'Outros']||0)+gval(t);
+  const cat={}; for(const t of EA) if(t.tipo==='despesa' && inScope(t,state.catScope)) cat[t.categoria||'Outros']=(cat[t.categoria||'Outros']||0)+gval(t);
   let ce=Object.entries(cat).filter(x=>x[1]>0.004).sort((a,b)=>b[1]-a[1]), restCats=[]; if(ce.length>9){ restCats=ce.slice(8).map(x=>x[0]); const rest=ce.slice(8).reduce((s,x)=>s+x[1],0); ce=ce.slice(0,8).concat([['Demais categorias',rest]]); }
   const catTot=ce.reduce((s,x)=>s+x[1],0);
   $('catSub').textContent = state.catScope==='mes' ? `Gastos de ${ymLabel(ym)} por categoria · ${brl(catTot)}` : `Últimos 12 meses por categoria · ${brl(catTot)}`;
@@ -3468,7 +3594,7 @@ function renderDash(){
       scales:{x:{grid:{color:grid},border:{display:false},ticks:{callback:v=>brlK(v)}},y:{grid:{display:false},ticks:{font:{size:11}}}}}});
 
   // payment
-  const pay={}; for(const t of E) if(t.tipo==='despesa' && inScope(t,state.payScope)){ const k=formaLabel(t); pay[k]=(pay[k]||0)+gval(t); }
+  const pay={}; for(const t of EA) if(t.tipo==='despesa' && inScope(t,state.payScope)){ const k=formaLabel(t); pay[k]=(pay[k]||0)+gval(t); }
   const pe=Object.entries(pay).filter(x=>x[1]>0.004).sort((a,b)=>b[1]-a[1]); const payTot=pe.reduce((s,x)=>s+x[1],0);
   $('paySub').textContent = `Por cartão e forma de pagamento · ${state.payScope==='mes'?ymLabel(ym):'12 meses'}`;
   mkChart('chPay',{type:'bar',data:{labels:pe.map(x=>x[0]),datasets:[{data:pe.map(x=>r2(x[1])),backgroundColor:s1,borderRadius:4,borderSkipped:'start',maxBarThickness:20}]},
@@ -3573,7 +3699,7 @@ document.addEventListener('click',e=>{ if(!e.target.closest?.('.addSplit')) fech
 const CAT_CORES=['--brand','--brand-2','--s3','--s4','--s5','--s7','--s2'];
 let _catsRest=[];
 function renderCatsDash(ym){
-  const cat={}; for(const t of E) if(t.tipo==='despesa' && t.cashYM===ym) cat[t.categoria||'Outros']=(cat[t.categoria||'Outros']||0)+gval(t);
+  const cat={}; for(const t of EA) if(t.tipo==='despesa' && t.cashYM===ym) cat[t.categoria||'Outros']=(cat[t.categoria||'Outros']||0)+gval(t);
   let ce=Object.entries(cat).filter(x=>x[1]>0.004).sort((a,b)=>b[1]-a[1]); _catsRest=[];
   if(ce.length>7){ _catsRest=ce.slice(6).map(x=>x[0]); ce=ce.slice(0,6).concat([['Outras categorias',ce.slice(6).reduce((s,x)=>s+x[1],0)]]); }
   const tot=r2(ce.reduce((s,x)=>s+x[1],0));
@@ -3793,7 +3919,7 @@ function mkChart(id,cfg){
 
 function renderInsights(){
   const cym=curYM(); const byM={};
-  for(const t of E) if(t.cashYM<=cym){ byM[t.cashYM]=byM[t.cashYM]||{rec:0,gas:0}; if(t.tipo==='receita') byM[t.cashYM].rec+=t.valor; else byM[t.cashYM].gas+=gval(t); }
+  for(const t of EA) if(t.cashYM<=cym){ byM[t.cashYM]=byM[t.cashYM]||{rec:0,gas:0}; if(t.tipo==='receita') byM[t.cashYM].rec+=t.valor; else byM[t.cashYM].gas+=gval(t); }
   const ms=Object.entries(byM).filter(([,v])=>v.gas>0);
   const out=[];
   if(ms.length){
@@ -3805,11 +3931,11 @@ function renderInsights(){
     out.push(['Média de gastos / mês',brl(avg),`em ${ms.length} meses com gastos`]);
     out.push(['Média de receitas / mês',brl(recAvg),`taxa de poupança ${recAvg?((1-avg/recAvg)*100).toFixed(0):0}%`]);
   }
-  const cat={}; for(const t of E) if(t.tipo==='despesa' && t.cashYM<=cym && !NAO_COMPRA.has(t.categoria)) cat[t.categoria]=(cat[t.categoria]||0)+gval(t);
+  const cat={}; for(const t of EA) if(t.tipo==='despesa' && t.cashYM<=cym && !NAO_COMPRA.has(t.categoria)) cat[t.categoria]=(cat[t.categoria]||0)+gval(t);
   const ce=Object.entries(cat).sort((a,b)=>b[1]-a[1]); if(ce.length) out.push(['Categoria campeã',ce[0][0],`${brl(ce[0][1])} no total (sem contar faturas importadas e saldos anteriores)`]);
-  let card=0,tot=0; for(const t of E) if(t.tipo==='despesa' && t.cashYM<=cym){ tot+=gval(t); if(t.forma==='cartao') card+=gval(t); }
+  let card=0,tot=0; for(const t of EA) if(t.tipo==='despesa' && t.cashYM<=cym){ tot+=gval(t); if(t.forma==='cartao') card+=gval(t); }
   if(tot>0) out.push(['Pago no cartão',`${(card/tot*100).toFixed(0)}% dos gastos`,`${brl(card)} de ${brl(tot)}`]);
-  const big=E.filter(t=>t.tipo==='despesa' && !t.importado && !t.saldoInicial && !t.estorno).sort((a,b)=>b.valor-a.valor)[0];
+  const big=EA.filter(t=>t.tipo==='despesa' && !t.importado && !t.saldoInicial && !t.estorno).sort((a,b)=>b.valor-a.valor)[0];
   if(big) out.push(['Maior compra lançada',brl(big.valor),`${big.descricao||big.categoria} · ${dBR(big.data)}`]);
   const fut=E.filter(t=>t.tipo==='despesa' && t.saida>today()).reduce((s,t)=>s+gval(t),0);
   out.push(['Compromissos futuros',brl(fut),'faturas e contas já lançadas que ainda vão sair']);
@@ -3852,19 +3978,19 @@ function renderNextFat(){
 // continua em "Contas a pagar").
 function gastosFeitosNoMes(ym){
   const td=today();
-  const l=E.filter(t=>t.tipo==='despesa' && !t.estorno && !t.saldoInicial && !t.importado && !NAO_COMPRA.has(t.categoria) && (t.data||'').slice(0,7)===ym && t.data<=td);
+  const l=EA.filter(t=>t.tipo==='despesa' && !t.estorno && !t.saldoInicial && !t.importado && !NAO_COMPRA.has(t.categoria) && (t.data||'').slice(0,7)===ym && t.data<=td);
   const g=new Map();
   for(const t of l){ const k = (t.grupo && t.parcelas>1 && !t.recorrente)? 'g:'+t.grupo : 't:'+t.id;
-    if(!g.has(k)) g.set(k,{t, total:0, n:0}); const x=g.get(k); x.total+=t.valor; x.n++;
+    if(!g.has(k)) g.set(k,{t, total:0, cheio:0, n:0}); const x=g.get(k); x.total+=t.valor; x.cheio+=t.valorTotal??t.valor; x.n++;
     if((t.parcela||1) < (x.t.parcela||1)) x.t=t; }   // a linha abre a 1ª parcela
-  return [...g.values()].map(x=>({...x, total:r2(x.total)})).sort((a,b)=>b.total-a.total);
+  return [...g.values()].map(x=>({...x, total:r2(x.total), cheio:r2(x.cheio)})).sort((a,b)=>b.total-a.total);
 }
 function renderTop(ym){
   const todos=gastosFeitosNoMes(ym), list=todos.slice(0,6), totM=r2(todos.reduce((s,x)=>s+x.total,0));
   if($('topTot')) $('topTot').innerHTML=moneyHTML(totM);
   $('topSub').textContent=`${todos.length} compra${todos.length===1?'':'s'} e conta${todos.length===1?'':'s'} feita${todos.length===1?'':'s'} em ${ymLabel(ym,true)}${ym===curYM()?' até hoje':''} · pela data da compra (parceladas pelo total)`;
-  $('topTx').innerHTML = list.length? list.map(({t,total,n})=>{ const parc = t.parcelas>1 && !t.recorrente;
-    return `<div class="fat" onclick="openTx(null,'${t.id}')"><span class="cname">${t.forma==='cartao'?logoHTML(cardById(t.cartaoId),20):''}<span><b>${esc(t.descricao||t.categoria)}</b> <span class="small">${esc(t.categoria)} · ${esc(formaLabel(t))} · ${dBR(t.data)}${parc?` · ${t.parcelas}x de ${brl(t.valor)}`:t.recorrente&&t.parcelas>1?` · mensal ${t.parcela}/${t.parcelas}`:''}</span></span></span><span class="num">${brl(total)}</span></div>`; }).join('')
+  $('topTx').innerHTML = list.length? list.map(({t,total,cheio,n})=>{ const parc = t.parcelas>1 && !t.recorrente;
+    return `<div class="fat" onclick="openTx(null,'${t.id}')"><span class="cname">${t.forma==='cartao'?logoHTML(cardById(t.cartaoId),20):''}<span><b>${esc(t.descricao||t.categoria)}</b> <span class="small">${esc(t.categoria)} · ${esc(formaLabel(t))} · ${dBR(t.data)}${parc?` · ${t.parcelas}x de ${brl(t.valor)}`:t.recorrente&&t.parcelas>1?` · mensal ${t.parcela}/${t.parcelas}`:''}</span>${divTag(t)}</span></span><span class="num" style="text-align:right">${brl(total)}${cheio-total>0.004?`<div class="small">sua parte de ${brl(cheio)}</div>`:''}</span></div>`; }).join('')
     : '<div class="small">Nenhuma compra feita neste mês.</div>';
 }
 
@@ -3968,14 +4094,102 @@ async function rmDep(id){
   state.config.depositos=depositos().filter(y=>y.id!==id);
   if(await Store.saveConfig()){ toast('Depósito removido'); if($('ovDin').classList.contains('show')) renderDin(); }
 }
+/* ---------- Divisões: quem me deve, o que já devolveu ---------- */
+let dvPessoa=null;   // null = todas as pessoas; senão a chave da pessoa aberta
+// nomes podem ter aspas/apóstrofo: os botões apontam para esta lista em vez de levar o texto no onclick
+let dvRefs=[]; const dvRef = k => { let i=dvRefs.indexOf(k); if(i<0){ dvRefs.push(k); i=dvRefs.length-1; } return `dvRefs[${i}]`; };
+const DV_ST = {pendente:['open','Pendente'], parcial:['closed','Parcial'], recebido:['ok','Recebido']};
+function openDivisoes(pk){ dvPessoa=pk||null; renderDivisoes(); openOv('ovDiv'); }
+function renderDivisoes(){
+  if(!$('dvBody')) return;
+  dvRefs=[]; const D=divCalc(), p=dvPessoa && D.by(dvPessoa);
+  if(dvPessoa && !p) dvPessoa=null;
+  const kpi=(l,v,cls,sub)=>`<div><div class="small">${l}</div><div class="num ${cls||''}" style="font-size:18px;font-weight:700">${brl(v)}</div>${sub?`<div class="small">${sub}</div>`:''}</div>`;
+  if(!p){
+    $('dvTitle').textContent='Despesas divididas';
+    const T=D.tot;
+    $('dvBody').innerHTML = !D.pessoas.length
+      ? `<div class="empty">Nenhuma despesa dividida ainda.<div class="small mt">Ao lançar um gasto, marque <b>Dividir esta despesa com alguém</b>. A fatura e o saldo continuam com o valor inteiro; os gastos contam só a sua parte, e quem te deve aparece aqui.</div></div>`
+      : `<div class="detkpis">${kpi('Total a receber',T.deve,'','soma das partes das outras pessoas')}${kpi('Já recebido',T.recebido,'pos','já entrou no saldo')}${kpi('Falta receber',T.pend,T.pend>0.004?'neg':'','ainda não está no saldo')}</div>`
+        + (T.futuro>0.004? `<div class="small" style="margin:-4px 0 12px">Mais ${brl(T.futuro)} em cobranças mensais divididas que ainda não aconteceram (só viram dívida no dia da cobrança).</div>` : '')
+        + `<h4>Pessoas</h4>` + D.pessoas.map(x=>{ const n=x.lista.length, abertas=x.lista.filter(d=>d.status!=='recebido').length;
+            return `<div class="fat" style="cursor:pointer" onclick="dvPessoa=${dvRef(x.k)};renderDivisoes()"><span><b>${esc(x.nome)}</b> <span class="small">${n} despesa${n===1?'':'s'}${abertas?` · ${abertas} em aberto`:''} · já devolveu ${brl(x.recebido)}${x.creditoLivre>0.004?` · crédito ${brl(x.creditoLivre)}`:''}</span></span>
+              <span style="display:flex;gap:8px;align-items:center">${x.pend>0.004?`<button class="btn sm" onclick="event.stopPropagation();abrirReceb(${dvRef(x.k)})">Receber</button>`:''}<span class="num ${x.pend>0.004?'neg':'pos'}">${x.pend>0.004?brl(x.pend):'em dia'}</span></span></div>`; }).join('');
+    $('dvActions').innerHTML='';
+    return;
+  }
+  $('dvTitle').textContent=`Divisões com ${p.nome}`;
+  const linhaDiv=d=>{ const [cls,lab]=DV_ST[d.status], t=d.t, parc=d.txs.length>1 && !t.recorrente;
+    return `<div class="fat"><span style="min-width:0"><b style="cursor:pointer" onclick="closeOv('ovDiv');openTx(null,'${t.id}')">${esc(t.descricao||t.categoria)}</b> <span class="tag ${cls}">${lab}</span>
+        <div class="small">${dBR(t.data)} · ${esc(formaLabel(t))}${parc?` · ${t.parcelas}x`:t.recorrente&&t.parcelas>1?` · cobrança ${t.parcela}/${t.parcelas}`:''} · total ${brl(d.total)} · sua parte ${brl(d.minha)}</div>
+        <div class="small">Deve ${brl(d.deve)}${d.rec>0.004?` · recebido ${brl(d.rec)}`:''}${d.pend>0.004&&d.rec>0.004?` · falta ${brl(d.pend)}`:''}</div></span>
+      <span style="display:flex;gap:8px;align-items:center">${d.pend>0.004?`<button class="btn sm" onclick="abrirReceb(${dvRef(p.k)},${dvRef(d.k)})">Marcar como recebido</button>`:''}<span class="num">${brl(d.pend>0.004?d.pend:d.deve)}</span></span></div>`; };
+  const abertas=p.lista.filter(d=>d.status!=='recebido'), quitadas=p.lista.filter(d=>d.status==='recebido');
+  const nomeDiv=k=>{ for(const d of p.lista) if(d.k===k) return d.t.descricao||d.t.categoria; return 'despesa excluída/alterada (crédito)'; };
+  $('dvBody').innerHTML = `<div class="detkpis">${kpi('Deve no total',p.deve)}${kpi('Já devolveu',p.recebido,'pos')}${kpi('Falta receber',p.pend,p.pend>0.004?'neg':'')}</div>`
+    + (p.creditoLivre>0.004? `<div class="tipbox">${esc(p.nome)} tem <b>${brl(p.creditoLivre)}</b> de crédito: devolveu mais do que deve hoje (uma despesa foi excluída ou a divisão mudou depois). Desfaça um recebimento abaixo se ele não deveria existir.</div>` : '')
+    + (p.futuro>0.004? `<div class="small" style="margin-bottom:12px">Cobranças futuras divididas com ${esc(p.nome)}: ${brl(p.futuro)} em ${p.nFut} cobrança${p.nFut===1?'':'s'} (viram dívida no dia de cada cobrança).</div>` : '')
+    + `<h4>Em aberto <span class="small">(${abertas.length})</span></h4>` + (abertas.length? abertas.map(linhaDiv).join('') : '<div class="small">Nada em aberto.</div>')
+    + (quitadas.length? `<h4>Recebidas <span class="small">(${quitadas.length})</span></h4>` + quitadas.map(linhaDiv).join('') : '')
+    + `<h4>Histórico de recebimentos <span class="small">(${p.recs.length})</span></h4>`
+    + (p.recs.length? `<table class="dvHist"><tbody>${p.recs.map(t=>`<tr><td class="num small" style="width:70px">${dBR(t.data)}</td>
+        <td>${(t.reemb.a||[]).length? (t.reemb.a.map(a=>`${esc(nomeDiv(a.k))} <span class="small">${brl(a.v)}</span>`).join('<br>')) : '<span class="small">sem despesa (crédito)</span>'}${t.fisico?' <span class="pill">dinheiro físico</span>':''}</td>
+        <td class="r num pos">+ ${brl(t.valor)}</td><td class="r"><button class="btn sm ghost" onclick="desfazerReceb('${t.id}')">Desfazer</button></td></tr>`).join('')}</tbody></table>`
+      : '<div class="small">Nenhum recebimento registrado.</div>');
+  $('dvActions').innerHTML = `<button class="btn" onclick="dvPessoa=null;renderDivisoes()">‹ Todas as pessoas</button>`
+    + (p.pend>0.004? `<button class="btn primary" onclick="abrirReceb(${dvRef(p.k)})">Registrar recebimento</button>` : '');
+}
+let rcCtx=null;   // {pk: pessoa, dk: dívida (opcional; sem ela, paga das mais antigas para as mais novas)}
+function abrirReceb(pk, dk){
+  const p=divCalc().by(pk); if(!p) return;
+  const d=dk? p.dividas.get(dk) : null, falta=d? d.pend : p.pend;
+  rcCtx={pk, dk:dk||null};
+  $('rcTitle').textContent = `${p.nome} me pagou`;
+  $('rcInfo').innerHTML = d ? `${esc(d.t.descricao||d.t.categoria)}: deve ${brl(d.deve)}${d.rec>0.004?`, já devolveu ${brl(d.rec)}`:''}. Falta <b>${brl(d.pend)}</b>. Para recebimento parcial, mude o valor.`
+    : `Falta receber <b>${brl(p.pend)}</b> em ${p.lista.filter(x=>x.status!=='recebido').length} despesa(s). O valor quita das mais antigas para as mais novas; para pagamento parcial, mude o valor.`;
+  $('rcValor').value=fmtInput(falta); $('rcData').value=today(); $('rcFisico').checked=false;
+  openOv('ovReceb'); setTimeout(()=>$('rcValor').select?.(),50);
+}
+// grava a devolução: receita (entra no saldo) marcada com reemb, distribuída nas dívidas da pessoa
+async function registrarRecebimento(pk, valor, data, dk, fisico){
+  const p=divCalc().by(pk); if(!p) return null;
+  valor=r2(valor); let resto=valor; const a=[];
+  const ordem=[...p.lista].filter(d=>d.pend>0.004).sort((x,y)=>x.t.data.localeCompare(y.t.data));
+  if(dk){ const i=ordem.findIndex(d=>d.k===dk); if(i>0) ordem.unshift(ordem.splice(i,1)[0]); }
+  for(const d of ordem){ if(resto<=0.004) break; const v=r2(Math.min(resto,d.pend)); a.push({k:d.k, v}); resto=r2(resto-v); }
+  const alvo=dk? p.dividas.get(dk) : null;
+  const t={id:uid(), tipo:'receita', data, valor, categoria:CAT_DEVOL, pago:true, updatedAt:Date.now(),
+    descricao:`${p.nome} devolveu${alvo?`: ${alvo.t.descricao||alvo.t.categoria}`: a.length===1? `: ${(p.dividas.get(a[0].k).t.descricao||'despesa')}` : ''}`,
+    reemb:{n:p.nome, a}};
+  if(fisico) t.fisico=true;
+  await Store.putTx([t]);
+  return t;
+}
+$('rcForm').addEventListener('submit',async()=>{
+  if(!rcCtx) return;
+  const v=parseMoney($('rcValor').value), d=$('rcData').value, p=divCalc().by(rcCtx.pk);
+  if(!(v>0)) return toast('Informe quanto recebeu');
+  if(!d) return toast('Informe a data do recebimento');
+  if(d>today()) return toast('A data do recebimento não pode ser no futuro');
+  if(p && v>p.pend+0.004 && !await confirmBox('Valor maior do que falta', `${p.nome} deve ${brl(p.pend)} e você informou ${brl(v)}.\nOs ${brl(r2(v-p.pend))} a mais ficam como crédito de ${p.nome}.`, 'Registrar assim')) return;
+  closeOv('ovReceb');
+  try{ const t=await registrarRecebimento(rcCtx.pk, v, d, rcCtx.dk, $('rcFisico').checked);
+    if(t) toast(`Recebimento de ${brl(v)} registrado${t.fisico?' no dinheiro físico':`: entrou no saldo em ${dBR(d)}`}`); }catch(e){ err(e); }
+});
+async function desfazerReceb(id){
+  const t=state.tx.find(x=>x.id===id); if(!t||!t.reemb) return;
+  if(!await confirmBox('Desfazer recebimento?', `${t.reemb.n} · ${brl(t.valor)} em ${dBR(t.data)}.\nO valor sai do saldo${t.fisico?' (dinheiro físico)':''} e volta a constar como pendente.`, 'Desfazer')) return;
+  try{ await Store.delTx([id]); toast('Recebimento desfeito'); }catch(e){ err(e); }
+}
+
 let detState=null;
 function openDetail(o){ detState={sortDate:false,...o}; renderDetail(); openOv('ovDet'); }
 function detRow(t){
   const c=isCardTx(t)?cardById(t.cartaoId):null, rec=t.tipo==='receita';
   return `<tr onclick="closeOv('ovDet');openTx(null,'${t.id}')" style="cursor:pointer"><td class="num small" style="width:62px">${dBR(t.data)}</td>
-    <td><b>${esc(t.descricao||t.categoria)}</b>${t.parcelas>1?` <span class="pill">${t.recorrente?'mês':'parc.'} ${t.parcela}/${t.parcelas}</span>`:''}${t.estorno?' <span class="pill tag ok">estorno</span>':''}
+    <td><b>${esc(t.descricao||t.categoria)}</b>${t.parcelas>1?` <span class="pill">${t.recorrente?'mês':'parc.'} ${t.parcela}/${t.parcelas}</span>`:''}${t.estorno?' <span class="pill tag ok">estorno</span>':''}${divTag(t)}
     <div class="small">${esc(t.categoria)}${rec?'':' · '+(c?logoHTML(c,14)+' ':'')+esc(formaLabel(t))}${(t.saida||t.cash)!==t.data?` · sai da conta ${dBR(t.saida||t.cash)}`:''}</div></td>
-    <td class="r num ${rec?'pos':''}">${rec?'+ '+brl(t.valor):fmtGasto(t)}</td></tr>`;
+    <td class="r num ${rec?'pos':''}">${rec?'+ '+brl(t.valor):fmtGasto(t)}${t.valorTotal!=null?`<div class="small">sua parte de ${brl(t.valorTotal)}</div>`:''}</td></tr>`;
 }
 function breakdownHTML(items, keyFn, limit=8){
   const m={}; for(const t of items){ const k=keyFn(t); m[k]=(m[k]||0)+valOf(t); }
@@ -4009,10 +4223,10 @@ function catTips(cat){
   if(NAO_COMPRA.has(cat)) return ['Estes lançamentos são faturas importadas ou saldo anterior do cartão; lance as compras novas uma a uma para ver o detalhe.'];
   const cym=curYM(), tips=[];
   const ms=[0,1,2,3,4,5].map(i=>addM(cym,-i));
-  const per=ms.map(m=>E.filter(t=>t.tipo==='despesa'&&t.categoria===cat&&t.cashYM===m).reduce((s,t)=>s+gval(t),0)).filter(v=>v>0);
+  const per=ms.map(m=>EA.filter(t=>t.tipo==='despesa'&&t.categoria===cat&&t.cashYM===m).reduce((s,t)=>s+gval(t),0)).filter(v=>v>0);
   const avg=per.length? per.reduce((a,b)=>a+b,0)/per.length : 0;
   if(avg>0) tips.push(`Você gasta em média <b>${brl(avg)}/mês</b> com ${esc(cat)} (${per.length} ${per.length===1?'mês':'meses'} com gasto nos últimos 6). ${DISCRIC.has(normTxt(cat))?`Cortar 20% economiza <b>${brl(avg*.2)}/mês</b> (${brl(avg*.2*12)} por ano).`:'É um gasto mais fixo: vale comparar preços/planos.'}`);
-  const ini=minusDays(today(),90), rec=E.filter(t=>t.tipo==='despesa'&&!t.estorno&&t.categoria===cat&&t.data>=ini&&t.data<=today()&&!(t.parcelas>1));
+  const ini=minusDays(today(),90), rec=EA.filter(t=>t.tipo==='despesa'&&!t.estorno&&t.categoria===cat&&t.data>=ini&&t.data<=today()&&!(t.parcelas>1));
   const g={}; for(const t of rec){ const k=descKey(t); (g[k]=g[k]||[]).push(t); }
   const fr=Object.values(g).filter(l=>l.length>=3).sort((a,b)=>sumV(b)-sumV(a))[0];
   if(fr) tips.push(`<b>${esc(fr[0].descricao||cat)}</b> apareceu ${fr.length} vezes nos últimos 90 dias (${brl(sumV(fr))}). Pela metade, sobram ~${brl(sumV(fr)/3/2)}/mês.`);
@@ -4021,15 +4235,15 @@ function catTips(cat){
 
 function detCategoria(cats, scope, title){
   cats=[].concat(cats); const ms=new Set(scopeMonths(scope));
-  const items=E.filter(t=>t.tipo==='despesa'&&cats.includes(t.categoria||'Outros')&&ms.has(t.cashYM));
+  const items=EA.filter(t=>t.tipo==='despesa'&&cats.includes(t.categoria||'Outros')&&ms.has(t.cashYM));
   openDetail({ title: title||`Gastos com ${esc(cats[0])}`, sub:`${scopeLabel(scope)} · pela data em que o dinheiro sai da conta (cartão = vencimento da fatura)`,
     sections:[{title:'Gastos',items,cls:'neg'}], by: cats.length>1? [byCat,byPay,byDesc] : [byDesc,byPay], tips: cats.length===1? catTips(cats[0]) : [] });
 }
 function detForma(label, scope){
   const ms=new Set(scopeMonths(scope));
-  const items=E.filter(t=>t.tipo==='despesa'&&formaLabel(t)===label&&ms.has(t.cashYM));
+  const items=EA.filter(t=>t.tipo==='despesa'&&formaLabel(t)===label&&ms.has(t.cashYM));
   const card=items.find(isCardTx)&&cardById(items.find(isCardTx).cartaoId);
-  const share=(()=>{ const tot=E.filter(t=>t.tipo==='despesa'&&ms.has(t.cashYM)).reduce((s,t)=>s+gval(t),0); return tot>0? sumV(items)/tot*100 : 0; })();
+  const share=(()=>{ const tot=EA.filter(t=>t.tipo==='despesa'&&ms.has(t.cashYM)).reduce((s,t)=>s+gval(t),0); return tot>0? sumV(items)/tot*100 : 0; })();
   const tips=[]; if(share>=40) tips.push(`${esc(label)} concentra <b>${share.toFixed(0)}%</b> dos seus gastos em ${scopeLabel(scope)}. Defina um teto mensal para ele.`);
   const parc=items.filter(t=>t.parcelas>1&&!t.recorrente); if(parc.length) tips.push(`${brl(sumV(parc))} aqui são parcelas de compras antigas. Evite novas parcelas até elas terminarem.`);
   openDetail({ title:`${card?`<span class="cname">${logoHTML(card,26)} `:''}Pago com ${esc(label)}${card?'</span>':''}`, sub:scopeLabel(scope),
@@ -4037,7 +4251,7 @@ function detForma(label, scope){
     actions: card? `<button class="btn" onclick="closeOv('ovDet');showCardAll('${card.id}')">Todas as compras do cartão</button>` : '' });
 }
 function detMes(ym, which){
-  const it=E.filter(t=>t.cashYM===ym), rec=it.filter(t=>t.tipo==='receita'), gas=it.filter(t=>t.tipo==='despesa');
+  const it=EA.filter(t=>t.cashYM===ym), rec=it.filter(t=>t.tipo==='receita'), gas=it.filter(t=>t.tipo==='despesa');
   const res=r2(sumV(rec)-sumV(gas));
   const sections = which==='rec'? [{title:'Receitas',items:rec,cls:'pos'}] : which==='gas'? [{title:'Gastos',items:gas,cls:'neg'}] : [{title:'Receitas',items:rec,cls:'pos'},{title:'Gastos',items:gas,cls:'neg'}];
   const tips=[]; if(which!=='rec'){
@@ -4057,7 +4271,7 @@ function detSaldoMes(ym){
     tips: fim<0? [`O saldo fica negativo. Veja as saídas abaixo: adiar uma compra parcelada ou reduzir ${brl(-fim)} evita o vermelho.`] : [] });
 }
 function detRecMes(ym){
-  const items=E.filter(t=>t.tipo==='receita'&&t.data.slice(0,7)===ym);
+  const items=EA.filter(t=>t.tipo==='receita'&&t.data.slice(0,7)===ym);
   openDetail({ title:`Receitas de ${ymLabel(ym,true)}`, sections:[{title:'Recebido',items:items.filter(isDone),cls:'pos'},{title:'A receber',items:items.filter(t=>!isDone(t))}],
     by:[['Por categoria de receita', t=>t.categoria]], sortDate:true });
 }
@@ -4066,7 +4280,7 @@ function detRecMes(ym){
 let ECON=[];
 function analisarEconomia(){
   const cym=curYM(), td=today(), out=[];
-  const desp=E.filter(t=>t.tipo==='despesa'&&!NAO_COMPRA.has(t.categoria));
+  const desp=EA.filter(t=>t.tipo==='despesa'&&!NAO_COMPRA.has(t.categoria));
   // 1) maiores categorias "cortáveis" (média dos últimos 3 meses)
   const win=new Set(scopeMonths('3m')), avg={};
   for(const t of desp) if(win.has(t.cashYM)) avg[t.categoria]=(avg[t.categoria]||0)+gval(t)/3;
@@ -4146,11 +4360,11 @@ function dadosRelatorio(ini,fim){
   const td=today(), dias=diasEntre(ini,fim)+1;
   // "por mês": período de meses inteiros divide pelo número de meses; senão, pelos dias (30,44 por mês)
   const meses = mesInteiro(ini,fim) ? (+fim.slice(0,4)-+ini.slice(0,4))*12+(+fim.slice(5,7)-+ini.slice(5,7))+1 : Math.max(1,dias/30.44);
-  const noP=(t,a,b)=>t.cash>=a&&t.cash<=b, it=E.filter(t=>noP(t,ini,fim));
+  const noP=(t,a,b)=>t.cash>=a&&t.cash<=b, it=EA.filter(t=>noP(t,ini,fim));
   const gasDe=l=>r2(l.reduce((s,t)=>s+gval(t),0));
   const rec=it.filter(t=>t.tipo==='receita'), gas=it.filter(t=>t.tipo==='despesa');
   const vRec=sum(rec), vGas=gasDe(gas), res=r2(vRec-vGas);
-  const [aIni,aFim]=periodoAnterior(ini,fim), ant=E.filter(t=>noP(t,aIni,aFim));
+  const [aIni,aFim]=periodoAnterior(ini,fim), ant=EA.filter(t=>noP(t,aIni,aFim));
   const antRec=sum(ant.filter(t=>t.tipo==='receita')), antGas=gasDe(ant.filter(t=>t.tipo==='despesa')), temAnt=ant.length>0;
   const porCat=l=>{ const m={}; for(const t of l) if(t.tipo==='despesa') m[t.categoria||'Outros']=(m[t.categoria||'Outros']||0)+gval(t); return m; };
   const cat=porCat(gas), catAnt=porCat(ant);
@@ -4162,7 +4376,7 @@ function dadosRelatorio(ini,fim){
   const formas=Object.entries(fm).filter(x=>x[1]>0.004).sort((a,b)=>b[1]-a[1]).map(([nome,v])=>({nome, v:r2(v), pct:vGas>0? v/vGas*100:0}));
   // compras feitas no período (data da compra); parcelada = 1 linha com o total
   const ate = fim<td? fim : td;
-  const compras=E.filter(t=>t.tipo==='despesa'&&!t.estorno&&!t.saldoInicial&&!t.importado&&!NAO_COMPRA.has(t.categoria)&&t.data>=ini&&t.data<=ate);
+  const compras=EA.filter(t=>t.tipo==='despesa'&&!t.estorno&&!t.saldoInicial&&!t.importado&&!NAO_COMPRA.has(t.categoria)&&t.data>=ini&&t.data<=ate);
   const g=new Map(); for(const t of compras){ const k=(t.grupo&&t.parcelas>1&&!t.recorrente)?'g:'+t.grupo:'t:'+t.id; if(!g.has(k)) g.set(k,{t,total:0}); g.get(k).total+=t.valor; }
   const maiores=[...g.values()].sort((a,b)=>b.total-a.total).slice(0,10).map(({t,total})=>({data:dBR(t.data), desc:(t.descricao||t.categoria)+(t.parcelas>1&&!t.recorrente?` · ${t.parcelas}x`:''), cat:t.categoria, forma:formaLabel(t), v:r2(total)}));
   const fq={}; for(const t of compras) if(!(t.parcelas>1)){ const k=descKey(t); (fq[k]=fq[k]||[]).push(t); }
@@ -4252,7 +4466,7 @@ function dadosRelatorio(ini,fim){
   outros.push({t:'Média de gastos por mês', v:brl(mediaGas), d:`nos últimos ${ult6.length||1} meses com gastos até ${ymLabel(fYM)}`});
   const faturas=[]; for(const c of state.config.cards){ const f=faturasOf(c.id); for(const [ym,v] of Object.entries(f)) if(v.dueEf>=ini&&v.dueEf<=fim&&Math.abs(v.total)>0.004) faturas.push({cartao:c.nome, venc:dBR(v.dueEf), v:v.total, status:fatStatus(c,ym,v.total)[1], o:v.dueEf}); }
   faturas.sort((a,b)=>a.o.localeCompare(b.o));
-  const futuro=[1,2,3].map(i=>addM(fYM,i)).map(m=>{ const l=E.filter(t=>t.tipo==='despesa'&&t.cashYM===m); return {rotulo:ymLabel(m,true), v:gasDe(l), parc:gasDe(l.filter(t=>isCardTx(t)&&t.parcelas>1&&!t.recorrente))}; });
+  const futuro=[1,2,3].map(i=>addM(fYM,i)).map(m=>{ const l=EA.filter(t=>t.tipo==='despesa'&&t.cashYM===m); return {rotulo:ymLabel(m,true), v:gasDe(l), parc:gasDe(l.filter(t=>isCardTx(t)&&t.parcelas>1&&!t.recorrente))}; });
   const pendentes=E.filter(t=>!isCardTx(t)&&t.pago===false&&t.data<=fim).sort((a,b)=>a.data.localeCompare(b.data)).slice(0,30)
     .map(t=>({data:dBR(t.data), desc:t.descricao||t.categoria, tipo:(t.tipo==='receita'?'A receber':'A pagar')+(t.data<td?' · atrasado':''), atrasado:t.data<td, receita:t.tipo==='receita', v:t.valor}));
   // extrato = tudo o que foi lançado no período pela data da compra/conta (compra parcelada = 1 linha com o total);
@@ -4261,13 +4475,18 @@ function dadosRelatorio(ini,fim){
     if(!ex.has(k)) ex.set(k,{t, v:0, n:0}); const x=ex.get(k); x.v+=signed(t); x.n++; if((t.parcela||1)<(x.t.parcela||1)) x.t=t; }
   const extrato=[...ex.values()].sort((a,b)=>a.t.data.localeCompare(b.t.data)||(a.t.tipo==='receita'?-1:1)).map(({t,v,n})=>({
     data:dBR(t.data), desc:t.descricao||t.categoria, cat:t.categoria||'', forma:formaLabel(t), v:r2(v), previsto: t.data>td || (!isCardTx(t) && t.pago===false),
-    obs:[n>1? `${n}x de ${brl(t.valor)}` : t.recorrente&&t.parcelas>1? `mensal ${t.parcela}/${t.parcelas}` : '', isCardTx(t)? `fatura ${dBR(t.cash)}`:'', t.estorno?'estorno':''].filter(Boolean).join(' · ') }));
+    obs:[n>1? `${n}x de ${brl(t.valor)}` : t.recorrente&&t.parcelas>1? `mensal ${t.parcela}/${t.parcelas}` : '', isCardTx(t)? `fatura ${dBR(t.cash)}`:'', t.estorno?'estorno':'',
+      temDiv(t)? `dividida, sua parte ${brl(r2(minhaParte(t)*(n||1)))}`:'', t.reemb? `devolução de ${t.reemb.n}`:''].filter(Boolean).join(' · ') }));
   const exE=r2(extrato.filter(x=>x.v>0).reduce((s,x)=>s+x.v,0)), exS=r2(-extrato.filter(x=>x.v<0).reduce((s,x)=>s+x.v,0));
+  // despesas divididas: parte dos outros nos gastos do período, devoluções recebidas no período e o que falta hoje
+  const divOut=r2(E.filter(t=>noP(t,ini,fim)&&t.tipo==='despesa'&&!t.estorno).reduce((s,t)=>s+divOutros(t),0));
+  const divRec=r2(E.filter(t=>t.reemb&&t.data>=ini&&t.data<=fim).reduce((s,t)=>s+t.valor,0)), divP=divPend();
+  const divididas = divOut>0.004||divRec>0.004||divP>0.004 ? {outros:divOut, recebido:divRec, pend:divP, pessoas:divCalc().pessoas.filter(p=>p.pend>0.004).length} : null;
   return { titulo:'Relatório financeiro', periodo:{ini, fim, rotulo:rotuloPeriodo(ini,fim)},
     geradoEm:`${dBRl(today())} às ${pad(new Date().getHours())}:${pad(new Date().getMinutes())}`, nome:(TRAVA&&TRAVA.nome)||'',
     resumo, meses:mesesG, destaques, categorias, formas, maiores, frequentes, economia:{itens:eco, potencial},
     investir:{sobraMes, reservaMeta, reservaAtual, reservaPct, reservaFonte, reservaNome, cdiAno, pctCdi, taxaLiq, prazos, cenarios, passos},
-    outros, faturas, futuro, pendentes, caixinhas, extrato, extratoTot:{ent:exE, sai:exS} };
+    outros, faturas, futuro, pendentes, caixinhas, extrato, extratoTot:{ent:exE, sai:exS}, divididas };
 }
 // atalhos da tela "Relatório em PDF"
 function relPreset(k){
@@ -4340,16 +4559,18 @@ function dadosCartoes(){
   const meses=Object.values(mp).sort((a,b)=>a.ym.localeCompare(b.ym)).map(m=>({ym:m.ym, rotulo:rot(m.ym), partes:m.partes.map(r2), pagos:m.pagos, total:r2(m.total), venc:r2(m.venc), pago:r2(m.pago)}));
   // 2) histórico de 12 meses por cartão e por categoria
   const hist=[]; for(let ym=H0; ym<=cym; ym=addM(ym,1)) hist.push({ym, rotulo:rot(ym), partes:zeros(), total:0, atual:ym===cym});
-  const cat={}; let total12=0, estornos=0;
+  // por mês e por cartão: o valor que passou pelo cartão (integral); por categoria: só a sua parte das despesas divididas
+  const cat={}; let total12=0, estornos=0, totalCat=0, outros12=0;
   for(const t of CT) if(noHist(t) && ehCompra(t)){
     const v=gval(t), h=hist.find(x=>x.ym===t.cashYM); h.partes[ix.get(t.cartaoId)]+=v; h.total+=v; total12+=v;
-    cat[t.categoria||'Outros']=(cat[t.categoria||'Outros']||0)+v; if(t.estorno) estornos+=t.valor;
+    const o=t.estorno? 0 : divOutros(t), m=v-o; outros12+=o; totalCat+=m;
+    cat[t.categoria||'Outros']=(cat[t.categoria||'Outros']||0)+m; if(t.estorno) estornos+=t.valor;
   }
   for(const h of hist){ h.partes=h.partes.map(r2); h.total=r2(h.total); }
   total12=r2(total12);
   let ce=Object.entries(cat).filter(x=>x[1]>0.004).sort((a,b)=>b[1]-a[1]);
   if(ce.length>10){ const resto=ce.slice(9).reduce((s,x)=>s+x[1],0); ce=ce.slice(0,9).concat([['Demais categorias',resto]]); }
-  const categorias=ce.map(([nome,v])=>({nome, v:r2(v), pct: total12>0? v/total12*100 : 0}));
+  const categorias=ce.map(([nome,v])=>({nome, v:r2(v), pct: totalCat>0? v/totalCat*100 : 0}));
   const comGasto=hist.filter(h=>h.total>0.004);
   const media=comGasto.length? r2(comGasto.reduce((s,h)=>s+h.total,0)/comGasto.length) : 0;
   // 3) compras dos últimos 12 meses pela data (parcelada = 1 compra com o total)
@@ -4374,7 +4595,8 @@ function dadosCartoes(){
   const prox=cartoes.filter(c=>c.prox).sort((a,b)=>a.proxDue.localeCompare(b.proxDue))[0];
   return { geradoEm:`${dBRl(td)} às ${pad(new Date().getHours())}:${pad(new Date().getMinutes())}`, nome:(typeof TRAVA!=='undefined'&&TRAVA&&TRAVA.nome)||'',
     resumo:{ pend:r2(cartoes.reduce((s,c)=>s+c.pend,0)), nFat, prox: prox? {v:prox.prox.v, venc:prox.prox.venc, cartao:prox.nome} : null,
-      lim, uso, usoPct: lim? uso/lim*100 : null, media, total12, vencidas:r2(vencidas), pagoMes:r2(pagoMes), mesAtual:ymLabel(cym,true) },
+      lim, uso, usoPct: lim? uso/lim*100 : null, media, total12, totalCat:r2(totalCat), vencidas:r2(vencidas), pagoMes:r2(pagoMes), mesAtual:ymLabel(cym,true),
+      divididas: outros12>0.004 || divPend()>0.004 ? {outros12:r2(outros12), pend:divPend()} : null },
     meses, cartoes, hist, categorias,
     stats:{ maiorMes: ordM[0]? {v:ordM[0].total, rotulo:ymLabel(ordM[0].ym,true)} : null, menorMes: ordM.length>1? {v:ordM[ordM.length-1].total, rotulo:ymLabel(ordM[ordM.length-1].ym,true)} : null,
       maiorCompra: maiores[0]? {v:maiores[0].v, desc:maiores[0].desc} : null, nCompras:compras.length, ticket: compras.length? r2(valorComprado/compras.length) : 0,
@@ -4444,20 +4666,23 @@ function renderTxList(){
   if(so.k && TX_SORT[so.k]){ const f=TX_SORT[so.k], m=so.dir==='asc'?1:-1; l=l.map((t,i)=>[t,i]).sort((a,b)=>m*f(a[0],b[0])||a[1]-b[1]).map(x=>x[0]); }
   document.querySelectorAll('#txHead th[data-sort]').forEach(th=>{ const k=th.dataset.sort, on=so.k===k;
     th.classList.toggle('sorted',on); th.dataset.arrow = on? (so.dir==='asc'?'▲':'▼') : ''; th.title=`Ordenar por ${th.textContent.trim()}`; });
-  const rec=l.filter(t=>t.tipo==='receita').reduce((s,t)=>s+t.valor,0), gas=l.filter(t=>t.tipo==='despesa').reduce((s,t)=>s+gval(t),0);
-  $('fTotals').innerHTML=`${l.length} lançamentos · Receitas <b class="num pos">${brl(rec)}</b> · Gastos <b class="num neg">${brl(gas)}</b> · Saldo <b class="num">${brl(rec-gas)}</b>`;
+  // totais na visão pessoal: gasto dividido conta só a sua parte; devolução de pessoa não soma como receita
+  const lp=visaoPessoal(l), rec=lp.filter(t=>t.tipo==='receita').reduce((s,t)=>s+t.valor,0), gas=lp.filter(t=>t.tipo==='despesa').reduce((s,t)=>s+gval(t),0);
+  const outrosL=r2(l.reduce((s,t)=>s+divOutros(t),0)), devL=r2(l.filter(t=>t.reemb).reduce((s,t)=>s+t.valor,0));
+  $('fTotals').innerHTML=`${l.length} lançamentos · Receitas <b class="num pos">${brl(rec)}</b> · Gastos <b class="num neg">${brl(gas)}</b> · Saldo <b class="num">${brl(rec-gas)}</b>`
+    + (outrosL>0.004||devL>0.004? `<br><span class="small">${outrosL>0.004?`Gastos contam só a sua parte: ${brl(outrosL)} são de outras pessoas. `:''}${devL>0.004?`Devoluções recebidas (${brl(devL)}) entram no saldo, não como receita.`:''} <button type="button" class="linkish" onclick="openDivisoes()">Ver divisões ›</button></span>` : '');
   renderLtResumo(l, rec, gas, fm.value);
   $('txBody').innerHTML = l.length? l.slice(0,500).map(t=>{ const c=t.forma==='cartao'?cardById(t.cartaoId):null;
     return `<tr onclick="if(innerWidth<=700)openTx(null,'${t.id}')">
     <td class="num">${dBR(t.data)}</td>
-    <td><b>${esc(t.descricao||t.categoria)}</b>${t.parcelas>1?` <span class="pill">${t.recorrente?'mês':'parc.'} ${t.parcela}/${t.parcelas}</span>`:''}${t.saldoInicial?' <span class="pill">saldo anterior</span>':t.importado?' <span class="pill">importado</span>':''}${t.estorno?' <span class="pill tag ok">estorno</span>':''}${regraPill(t)}</td>
+    <td><b>${esc(t.descricao||t.categoria)}</b>${t.parcelas>1?` <span class="pill">${t.recorrente?'mês':'parc.'} ${t.parcela}/${t.parcelas}</span>`:''}${t.saldoInicial?' <span class="pill">saldo anterior</span>':t.importado?' <span class="pill">importado</span>':''}${t.estorno?' <span class="pill tag ok">estorno</span>':''}${divTag(t)}${regraPill(t)}</td>
     <td class="hide-m">${esc(t.categoria)}</td>
     <td class="hide-m">${t.tipo==='receita'?(t.fisico?`<span class="pill" title="Fora do saldo da conta"><span class="inIc">${IC.cash}</span> dinheiro físico</span>`:'<span class="small">entrada</span>'):`<span class="pill" ${c?`style="cursor:pointer" title="Ver todas as compras deste cartão" onclick="event.stopPropagation();showCardAll('${c.id}')"`:''}>${c?logoHTML(c,16):''}${esc(formaLabel(t))}</span>`}</td>
     <td class="hide-m num small" title="${isCardTx(t)?(fatPaga(t.cartaoId,t.cashYM)?'Fatura paga nesta data':'Vencimento da fatura (ainda não paga)'):(atrasado(t)?'Atrasado: a data original não muda; no saldo previsto conta para amanhã até ser marcado':'')}">${atrasado(t)?`<span class="neg">${dBR(t.data)}</span><div class="small">atrasado · previsto p/ ${dBR(t.saida||t.cash)}</div>`:dBR(t.saida||t.cash)}</td>
     <td>${isCardTx(t)?'<span class="small">na fatura</span>':(()=>{ const rec=t.tipo==='receita', dd=daysUntil(t.data), done=isDone(t);
       const [cls,lab]= done? ['ok',rec?'Recebido':'Pago'] : dd<0? ['late',`Atrasado ${-dd}d`] : dd===0? ['closed','Hoje'] : ['open',rec?'A receber':'A pagar'];
       return `<button class="tag btn-tag ${cls}" title="Clique para marcar como ${done?'pendente':(rec?'recebido':'pago')}" onclick="event.stopPropagation();setDone('${t.id}',${!done})">${lab}</button>`; })()}</td>
-    <td class="r num ${t.tipo==='receita'||t.estorno?'pos':''}">${t.tipo==='receita'||t.estorno?'+':'−'} ${brl(t.valor).replace('R$ ','')}</td>
+    <td class="r num ${t.tipo==='receita'||t.estorno?'pos':''}">${t.tipo==='receita'||t.estorno?'+':'−'} ${brl(t.valor).replace('R$ ','')}${temDiv(t)?`<div class="small">sua parte ${brl(minhaParte(t)).replace('R$ ','')}</div>`:''}</td>
     <td class="r hide-m"><button class="btn sm ghost" onclick="openTx(null,'${t.id}')">Editar</button></td></tr>`}).join('')
     : `<tr><td colspan="8" class="empty">Nenhum lançamento com esses filtros.</td></tr>`;
 }
@@ -4487,7 +4712,7 @@ const sum = l => r2(l.reduce((s,t)=>s+t.valor,0));
 function renderReceitas(){
   if(!state.config || !state.ready.tx) return;
   const ym=state.rmonth||(state.rmonth=curYM()), td=today(), y=ym.slice(0,4);
-  const R=E.filter(t=>t.tipo==='receita');
+  const R=EA.filter(t=>t.tipo==='receita');
   const inM=R.filter(t=>t.data.slice(0,7)===ym), got=inM.filter(isDone), pend=inM.filter(t=>!isDone(t));
   const fut=R.filter(t=>!isDone(t)).sort((a,b)=>a.data.localeCompare(b.data)), lateR=fut.filter(t=>t.data<td);
   const prevTot=sum(R.filter(t=>t.data.slice(0,7)===addM(ym,-1))), tot=sum(inM);
@@ -5272,7 +5497,7 @@ function renderCardAll(){
   $('caList').innerHTML = `<div class="small" style="margin-bottom:8px">${items.length} lançamentos · total ${brl(tot)} · ainda a pagar ${brl(pend)}</div>` + (keys.length? keys.map(k=>{
     const g=groups[k].sort((a,b)=>b.data.localeCompare(a.data)); const gt=r2(g.reduce((s,t)=>s+gval(t),0)); const [cls,lab]=fatStatus(c,k,gt);
     return `<div style="display:flex;justify-content:space-between;align-items:center;margin:16px 0 4px"><span><b>Fatura ${ymLabel(k,true)}</b> <span class="small">${vencTxt(g[0].cash,g[0].dueEf)}</span> <span class="tag ${cls}">${lab}</span></span><b class="num">${brl(gt)}</b></div>
-    <table><tbody>${g.map(t=>`<tr onclick="closeOv('ovFat');openTx(null,'${t.id}')" style="cursor:pointer"><td class="num small" style="width:70px">${dBR(t.data)}</td><td>${esc(t.descricao||t.categoria)}${t.parcelas>1?` <span class="pill">${t.parcela}/${t.parcelas}</span>`:''}${t.saldoInicial?' <span class="pill">saldo anterior</span>':''}${t.estorno?' <span class="pill tag ok">estorno</span>':''} <span class="small hide-m">${esc(t.categoria)}</span></td><td class="r num">${fmtGasto(t)}</td></tr>`).join('')}</tbody></table>`}).join('')
+    <table><tbody>${g.map(t=>`<tr onclick="closeOv('ovFat');openTx(null,'${t.id}')" style="cursor:pointer"><td class="num small" style="width:70px">${dBR(t.data)}</td><td>${esc(t.descricao||t.categoria)}${t.parcelas>1?` <span class="pill">${t.parcela}/${t.parcelas}</span>`:''}${t.saldoInicial?' <span class="pill">saldo anterior</span>':''}${t.estorno?' <span class="pill tag ok">estorno</span>':''}${divTag(t)} <span class="small hide-m">${esc(t.categoria)}</span></td><td class="r num">${fmtGasto(t)}${temDiv(t)?`<div class="small">sua parte ${brl(minhaParte(t))}</div>`:''}</td></tr>`).join('')}</tbody></table>`}).join('')
     : '<div class="empty">Nenhuma compra encontrada.</div>');
 }
 function showFat(cid,ym){
@@ -5288,7 +5513,7 @@ function showFat(cid,ym){
     : `<div class="fat" style="cursor:default;margin-bottom:12px;flex-wrap:wrap;gap:8px"><span><span class="tag ${cls}">${lab}</span> <span class="small">${brl(f.total)} só sai do seu saldo quando você marcar como paga</span></span>
         <span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><input type="date" id="fpData" value="${today()}" title="Data em que pagou" style="padding:8px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--text)">
         <button class="btn sm primary" onclick="payFat('${cid}','${ym}',$('fpData').value)">Paguei esta fatura</button></span></div>`;
-  $('fatBody').innerHTML=`<div class="small" style="margin-bottom:8px">Vencimento ${dBR(f.due)}${f.dueEf!==f.due?` (${esc(motivoVenc(f.due)||'não útil')}) · pagamento sem atraso até <b>${dBR(f.dueEf)}</b>`:''} · ${items.length} itens</div>${payBox}<table><tbody>${items.map(t=>`<tr onclick="closeOv('ovFat');openTx(null,'${t.id}')" style="cursor:pointer"><td class="num small">${dBR(t.data)}</td><td>${esc(t.descricao||t.categoria)}${t.parcelas>1?` <span class="pill">${t.parcela}/${t.parcelas}</span>`:''}${t.estorno?' <span class="pill tag ok">estorno</span>':''}</td><td class="r num">${fmtGasto(t)}</td></tr>`).join('')}
+  $('fatBody').innerHTML=`<div class="small" style="margin-bottom:8px">Vencimento ${dBR(f.due)}${f.dueEf!==f.due?` (${esc(motivoVenc(f.due)||'não útil')}) · pagamento sem atraso até <b>${dBR(f.dueEf)}</b>`:''} · ${items.length} itens</div>${payBox}<table><tbody>${items.map(t=>`<tr onclick="closeOv('ovFat');openTx(null,'${t.id}')" style="cursor:pointer"><td class="num small">${dBR(t.data)}</td><td>${esc(t.descricao||t.categoria)}${t.parcelas>1?` <span class="pill">${t.parcela}/${t.parcelas}</span>`:''}${t.estorno?' <span class="pill tag ok">estorno</span>':''}${divTag(t)}</td><td class="r num">${fmtGasto(t)}${temDiv(t)?`<div class="small">sua parte ${brl(minhaParte(t))}</div>`:''}</td></tr>`).join('')}
     <tr><td></td><td><b>Total</b></td><td class="r num"><b>${brl(f.total)}</b></td></tr></tbody></table>
     <div class="mt"><button class="linkish" onclick="showCardAll('${cid}')">Ver todas as compras deste cartão ›</button></div>`;
   openOv('ovFat');
@@ -5631,6 +5856,115 @@ $('txSalMes').addEventListener('input',syncSal);
 $('salPrev').onclick=()=>{ $('txSalMes').value=addM($('txSalMes').value||curYM(),-1); syncSal(); };
 $('salNext').onclick=()=>{ $('txSalMes').value=addM($('txSalMes').value||curYM(),1); syncSal(); };
 $('txCat').addEventListener('change',syncSal);
+/* ---------- dividir a despesa com outras pessoas (formulário) ---------- */
+// divF.p = [{n, v}]: v = quanto a pessoa deve do "valor base" (a compra inteira; em cobrança mensal/repetição, cada uma)
+let divF={on:false, modo:'igual', p:[]};
+// editando uma compra parcelada no cartão: a divisão é da compra inteira (todas as parcelas)
+const divPorCompra = () => txEdit ? !!(isCardTx(txEdit) && !(txEdit.grupo && txEdit.recorrente)) : (cardMode() && !cardRepMode());
+const divSerieEdit = () => txEdit ? [txEdit, ...(divPorCompra()? cardSeries(txEdit, txEdit) : [])] : [];
+const divRepete = () => !divPorCompra() && (cardRepMode() || (!txEdit && (+$('txRep').value||1)>1) || !!(txEdit && txEdit.recorrente));
+function divBase(){
+  const v=parseMoney($('txValor').value); if(!(v>0)) return 0;
+  if(txEdit && divPorCompra()) return r2(divSerieEdit().reduce((s,x)=>s+(x.id===txEdit.id? v : x.valor),0));
+  return r2(v);
+}
+function divLoad(t){
+  divF={on:false, modo:'igual', p:[{n:'', v:0}]};
+  if(t && temDiv(t)){
+    const m=new Map();
+    for(const x of (divPorCompra()? divSerieEdit() : [t])) for(const q of ((x.div&&x.div.p)||[])){
+      const k=pessoaKey(q.n), o=m.get(k)||{n:String(q.n).trim(), v:0}; o.v=r2(o.v+(+q.v||0)); m.set(k,o); }
+    divF={on:true, modo:t.div.modo==='manual'?'manual':'igual', p:[...m.values()]};
+  }
+  $('txDiv').checked=divF.on; divRender();
+}
+function divCalcForm(){
+  const base=divBase(), n=divF.p.length;
+  if(divF.modo==='igual'){ const {cada,eu}=divIgual(base, n); return {base, eu, p:divF.p.map(x=>({n:x.n, v:cada}))}; }
+  const p=divF.p.map(x=>({n:x.n, v:r2(+x.v||0)}));
+  return {base, eu:r2(base-p.reduce((s,x)=>s+x.v,0)), p};
+}
+function divErro(c){
+  const nomes=c.p.map(x=>pessoaKey(x.n));
+  if(!c.p.length) return 'Adicione pelo menos uma pessoa na divisão.';
+  if(nomes.some(x=>!x)) return 'Informe o nome de cada pessoa da divisão.';
+  if(nomes.some(x=>['eu','voce','eu mesmo','eu mesma'].includes(x))) return 'Você já entra na divisão: informe só as outras pessoas.';
+  if(new Set(nomes).size!==nomes.length) return 'Há nomes repetidos na divisão.';
+  if(!(c.base>0)) return 'Informe o valor da despesa.';
+  if(divF.modo==='manual' && c.p.some(x=>!(x.v>0))) return 'Informe quanto cada pessoa deve (maior que zero).';
+  if(c.eu < -0.004) return `As partes das outras pessoas (${brl(r2(c.base-c.eu))}) passam do valor total (${brl(c.base)}).`;
+  return '';
+}
+function divRender(){
+  if(!$('divSec')) return;
+  $('divSec').hidden=!divF.on;
+  document.querySelectorAll('#divModo button').forEach(b=>b.classList.toggle('on', b.dataset.m===divF.modo));
+  if(!divF.on) return;
+  const c=divCalcForm(), man=divF.modo==='manual';
+  $('divNomesDL').innerHTML=divNomes().map(n=>`<option value="${esc(n)}">`).join('');
+  $('divLista').innerHTML = `<div class="divRow"><span class="eu">Você</span><span class="euV num" id="divEu">${brl(Math.max(0,c.eu))}</span><span></span></div>`
+    + divF.p.map((x,i)=>`<div class="divRow"><input data-i="${i}" data-k="n" list="divNomesDL" autocomplete="off" placeholder="Nome da pessoa" value="${esc(x.n)}" aria-label="Nome da pessoa ${i+1}">`
+      + `<input data-i="${i}" data-k="v" inputmode="decimal" placeholder="0,00" ${man?'':'readonly tabindex="-1"'} value="${man? (x.v? fmtInput(x.v) : '') : fmtInput(c.p[i].v)}" aria-label="Quanto esta pessoa deve">`
+      + `<button type="button" class="btn sm ghost rm" data-rm="${i}" aria-label="Remover ${esc(x.n||'pessoa')}" title="Remover">×</button></div>`).join('');
+  divResumo(c);
+}
+function divResumo(c=divCalcForm()){
+  const er=divErro(c), rep=divRepete(), n=divPorCompra()? (txEdit? divSerieEdit().length : (+$('txParc').value||1)) : 1;
+  $('divRes').innerHTML = `<div class="l"><span>${rep?'Valor de cada cobrança':'Valor total da compra'}</span><b class="num">${brl(c.base)}</b></div>`
+    + `<div class="l"><span>Sua parte</span><b class="num">${brl(Math.max(0,c.eu))}</b></div>`
+    + c.p.map(x=>`<div class="l"><span>${esc(x.n.trim()||'(sem nome)')} deve</span><span class="num">${brl(x.v)}</span></div>`).join('')
+    + `<div class="l tot"><span>Total a receber${rep?' por cobrança':''}</span><span class="num pos">${brl(Math.max(0,r2(c.base-c.eu)))}</span></div>`
+    + (n>1? `<div class="small">Em ${n} parcelas: cada parcela é dividida na mesma proporção. A dívida é uma só, pelo total.</div>` : '')
+    + (rep? `<div class="small">Vale para cada cobrança quando ela acontecer: cobrança futura ainda não gera dívida.</div>` : '')
+    + (er? `<div class="err">${esc(er)}</div>` : '');
+}
+$('txDiv').addEventListener('change',()=>{ divF.on=$('txDiv').checked; if(divF.on && !divF.p.length) divF.p=[{n:'',v:0}]; divRender();
+  if(divF.on) setTimeout(()=>{ const i=document.querySelector?.('#divLista input[data-k="n"]'); if(i && !i.value) i.focus?.(); },30); });
+$('divAdd').addEventListener('click',()=>{ divF.p.push({n:'',v:0}); divRender();
+  setTimeout(()=>{ const l=document.querySelectorAll?.('#divLista input[data-k="n"]'); l && l.length && l[l.length-1].focus?.(); },30); });
+$('divModo').addEventListener('click',e=>{ const b=e.target.closest('button[data-m]'); if(!b) return;
+  if(b.dataset.m==='manual' && divF.modo!=='manual') divF.p=divCalcForm().p.map(x=>({...x}));   // começa dos valores iguais
+  divF.modo=b.dataset.m; divRender(); });
+$('divLista').addEventListener('input',e=>{ const el=e.target, i=+el.dataset.i; if(!divF.p[i]) return;
+  if(el.dataset.k==='n') divF.p[i].n=el.value; else { const v=parseMoney(el.value); divF.p[i].v=isNaN(v)?0:r2(v); }
+  // só atualiza "Você" e o resumo: redesenhar os campos tiraria o foco de quem está digitando
+  const c=divCalcForm(); if($('divEu')) $('divEu').textContent=brl(Math.max(0,c.eu)); divResumo(c); });
+$('divLista').addEventListener('click',e=>{ const b=e.target.closest('button[data-rm]'); if(!b) return;
+  divF.p.splice(+b.dataset.rm,1); if(!divF.p.length){ divF.on=false; $('txDiv').checked=false; } divRender(); });
+['txValor','txParc','txRep'].forEach(id=>$(id).addEventListener('input',()=>{ if(divF.on) divRender(); }));
+// grava a divisão nos lançamentos que vão ser salvos (parcelas de uma compra: cada uma com a sua parte da dívida única)
+function divAplicar(list){
+  if(txTipo!=='despesa' || (cardMode() && txEstorno) || !divF.on){ for(const it of list) delete it.div; return ''; }
+  const c=divCalcForm(), er=divErro(c); if(er) return er;
+  const itens=[...list].sort((a,b)=>(a.parcela||1)-(b.parcela||1)), nomes=c.p.map(x=>({...x, n:x.n.trim().replace(/\s+/g,' ')}));
+  let r;
+  if(divPorCompra()){
+    const total=r2(itens.reduce((s,x)=>s+x.valor,0));   // pode diferir do formulário se o valor foi aplicado a todas as parcelas
+    const pessoas = divF.modo==='igual' ? nomes.map(x=>({n:x.n, v:divIgual(total, nomes.length).cada}))
+      : nomes.map(x=>({n:x.n, v: c.base>0 && Math.abs(total-c.base)>0.004 ? r2(x.v*total/c.base) : x.v}));
+    r=repartirDiv(itens, pessoas, total, divF.modo, true);
+  } else r=repartirDiv(itens, nomes, c.base, divF.modo, false);
+  itens.forEach((it,j)=>{ if(r[j]) it.div=r[j]; else delete it.div; });
+  return '';
+}
+// o que muda nas dívidas que já têm devolução registrada (ao editar ou excluir)
+function divImpacto(ids, novos){
+  if(!state.tx.some(t=>t.reemb)) return [];
+  const td=today(), D=divCalc(), depois=[...state.tx.filter(t=>!ids.has(t.id)), ...novos], linhas=[];
+  const keys=new Set([...state.tx.filter(t=>ids.has(t.id)).map(divKey), ...novos.map(divKey)]);
+  for(const p of D.pessoas) for(const k of keys){ const d=p.dividas.get(k); if(!d || !(d.rec>0.004)) continue;
+    const novo=r2(depois.filter(t=>t.tipo==='despesa' && divKey(t)===k && t.data<=td && temDiv(t))
+      .reduce((s,t)=>s+t.div.p.filter(x=>pessoaKey(x.n)===p.k).reduce((a,x)=>a+(+x.v||0),0),0));
+    if(Math.abs(novo-d.deve)>0.004) linhas.push({nome:p.nome, rec:d.rec, antes:d.deve, depois:novo, desc:d.t.descricao||d.t.categoria}); }
+  return linhas;
+}
+function divImpactoMsg(l, excluir){
+  return `${excluir?'Esta despesa':'A despesa'} "${l[0].desc}" já tem devolução registrada:\n\n`
+    + l.map(x=>`• ${x.nome} já devolveu ${brl(x.rec)}. Devia ${brl(x.antes)}${excluir&&x.depois<=0.004?'; a dívida deixa de existir':`; passa a dever ${brl(x.depois)}`}.`
+      + (x.rec>x.depois+0.004? ` ${brl(r2(x.rec-x.depois))} ficam como crédito de ${x.nome}.` : ` Falta receber ${brl(r2(x.depois-x.rec))}.`)).join('\n')
+    + `\n\nOs recebimentos NÃO são apagados: o dinheiro já entrou na conta. Se quiser, desfaça-os em Lançamentos › Divisões.`;
+}
+
 function openTx(tipo,id,cardId){
   if(!state.config) return;
   txEdit = id? state.tx.find(t=>t.id===id) : null;
@@ -5654,7 +5988,7 @@ function openTx(tipo,id,cardId){
   $('txSalMes').value = txEdit? t.data.slice(0,7) : (HAS_REGRAS? Regras.nextSalaryMonth(today()) : curYM());
   salAuto = !txEdit ? true : t.regraData==='5du' ? true : t.dataManual ? false
     : (HAS_REGRAS && t.tipo==='receita' && isSalarioCat(t.categoria) ? t.data===quintoDU(t.data.slice(0,7)) : true);
-  renderCardPick(); syncTx(t.categoria); openOv('ovTx'); setTimeout(()=>$('txValor').focus(),50);
+  renderCardPick(); syncTx(t.categoria); divLoad(txEdit? t : null); openOv('ovTx'); setTimeout(()=>$('txValor').focus(),50);
 }
 // outras parcelas/cobranças da mesma compra no cartão (saldo anterior fica de fora: tem fatura fixa)
 function cardSeries(orig, novo){
@@ -5723,6 +6057,9 @@ function syncTx(cat){
   $('txPagoLbl').textContent = rec? 'Já recebi este valor' : 'Já paguei esta conta';
   $('txPrev').before($('pagoBox'));
   $('fisBox').style.display = rec? '' : 'none'; $('txPrev').before($('fisBox'));
+  // dividir: só gasto (não estorno, nem saldo anterior/importado)
+  $('divBox').style.display = (!rec && !(cardMode()&&txEstorno) && !(txEdit&&(txEdit.saldoInicial||txEdit.importado))) ? '' : 'none'; $('txPrev').before($('divBox'));
+  if(divF.on) divRender();
   syncSal();
 }
 $('txPago').addEventListener('change',()=>{ pagoTouched=true; updatePrev(); });
@@ -5767,12 +6104,13 @@ document.querySelectorAll('.tipo button').forEach(b=>b.onclick=()=>{
   syncTx(); });
 document.querySelectorAll('#txForma button').forEach(b=>b.onclick=()=>{ txForma=b.dataset.f; syncTx(); });
 $('txCat').addEventListener('change',()=>syncTx());
-$('txRecCard').addEventListener('change',()=>{ recCardTouched=true; syncTx(); });
+$('txRecCard').addEventListener('change',()=>{ recCardTouched=true; syncTx(); });   // syncTx também atualiza o resumo da divisão
 ['txValor','txData','txCartao','txParc','txRep'].forEach(id=>$(id).addEventListener('input',updatePrev));
 $('txForm').addEventListener('submit',async()=>{
   const v=parseMoney($('txValor').value), d=$('txData').value;
   if(!(v>0)) return toast('Informe um valor válido');
   if(!d) return toast('Informe a data');
+  if(divF.on && txTipo==='despesa' && !(cardMode()&&txEstorno)){ const er=divErro(divCalcForm()); if(er) return toast(er); }
   const base={tipo:txTipo,data:d,descricao:$('txDesc').value.trim(),categoria:$('txCat').value,updatedAt:Date.now()};
   if(txTipo==='despesa'){ base.forma=txForma; if(txForma==='cartao'){ base.cartaoId=$('txCartao').value; if(!base.cartaoId) return toast('Cadastre um cartão primeiro'); } }
   const estorno = cardMode() && txEstorno; if(estorno) base.estorno=true;
@@ -5828,6 +6166,9 @@ $('txForm').addEventListener('submit',async()=>{
     // compra no cartão: grava a fatura de cada item com as datas atuais do cartão (mudanças futuras no cartão não a movem)
     if(isCard) for(const it of list) it.faturaRef=cardDue({...it,faturaRef:undefined}).dueYM;
   }
+  { const er=divAplicar(list); if(er) return toast(er); }
+  if(txEdit){ const imp=divImpacto(new Set(list.map(x=>x.id)), list);
+    if(imp.length && !await confirmBox('Mudar uma despesa que já teve devolução?', divImpactoMsg(imp,false), 'Salvar assim')) return; }
   closeOv('ovTx');
   try{ await Store.putTx(list); toast(txEdit?(list.length>1?`Compra atualizada: ${list.length} ${list[0].recorrente?'cobranças':'parcelas'} recalculadas`:'Lançamento atualizado'):(list.length>1?`${list.length} lançamentos adicionados`:'Lançamento adicionado')); }catch(e){ err(e); }
 });
@@ -5836,7 +6177,8 @@ $('txDel').onclick=async()=>{
   if(t.grupo){ const all=state.tx.filter(x=>x.grupo===t.grupo);
     const r=await confirmBox('Excluir lançamento', `Este faz parte de ${all.length} ${t.recorrente?'repetições':'parcelas'}.`, `Excluir todas (${all.length})`, {label:'Só esta',value:'one'});
     if(!r) return; if(r===true) ids=all.map(x=>x.id);
-  } else if(!await confirmBox('Excluir lançamento?', `${t.descricao||t.categoria} · ${brl(t.valor)}`,'Excluir')) return;
+  } else if(!await confirmBox('Excluir lançamento?', `${t.descricao||t.categoria} · ${brl(t.valor)}${t.reemb?`\n\nÉ uma devolução de ${t.reemb.n}: o valor sai do saldo e volta a constar como pendente em Divisões.`:''}`,'Excluir')) return;
+  { const imp=divImpacto(new Set(ids), []); if(imp.length && !await confirmBox('Excluir despesa com devolução registrada?', divImpactoMsg(imp,true), 'Excluir mesmo assim')) return; }
   if(ids.length>1){   // série inteira: backup antes
     try{ await Store.backup('antes-excluir-serie'); }catch(e){ console.error(e); return toast(`Não consegui fazer o backup${e.msg?': '+e.msg:''}. Nada foi excluído.`); }
   }
