@@ -1734,7 +1734,7 @@ body:not([data-v="painel"]) #relAviso{display:none}
   <!-- AJUSTES -->
   <section id="v-ajustes" class="view">
     <div class="ajustesLista">
-      <div class="pgHead fimAzul"><div><h2>Ajustes</h2><div class="small">Saldo, rendimento, calendário, backups, acesso pelo celular e categorias. Toque num item para abrir.</div><div class="small" id="ajVersao" data-v="cg-2026-12-17a">Versão do app: cg-2026-12-17a</div></div></div>
+      <div class="pgHead fimAzul"><div><h2>Ajustes</h2><div class="small">Saldo, rendimento, calendário, backups, acesso pelo celular e categorias. Toque num item para abrir.</div><div class="small" id="ajVersao" data-v="cg-2026-12-18a">Versão do app: cg-2026-12-18a</div></div></div>
       <div class="ajGrupo">Conta</div>
       <div class="card" data-dobra="aj-saldo" data-fechado="1" data-ico="saldo" style="--ic:var(--good)">
         <h3>Saldo da conta</h3><div class="sub">Informe quanto você tinha na conta em uma data. A partir dela, receitas somam e gastos subtraem automaticamente.</div>
@@ -3197,6 +3197,8 @@ const signed = t => t.tipo==='receita'? t.valor : -gval(t);
 const divOutros = t => t && t.tipo==='despesa' && t.div && Array.isArray(t.div.p) ? r2(t.div.p.reduce((s,x)=>s+(+x.v||0),0)) : 0;
 const minhaParte = t => r2(t.valor - divOutros(t));
 const temDiv = t => divOutros(t) > 0.004;
+// só cobrança mensal/repetição com data futura ainda não é dívida (não aconteceu); compra única, mesmo agendada, já é
+const divFutura = (t, td=today()) => !!t.recorrente && t.data>td;
 const divKey = t => (t.grupo && !t.recorrente && t.parcelas>1) ? 'g:'+t.grupo : 't:'+t.id;
 const pessoaKey = n => normTxt(String(n||'').trim()).replace(/\s+/g,' ');
 const CAT_DEVOL = 'Devolução de despesa dividida';
@@ -3231,7 +3233,7 @@ function divCalc(){
   for(const t of state.tx) if(t.tipo==='despesa' && temDiv(t)){
     const k=divKey(t);
     for(const x of t.div.p){ if(!(+x.v>0.004)) continue; const p=pes(x.n);
-      if(t.data>td){ p.futuro=r2(p.futuro+x.v); p.nFut++; continue; }   // cobrança que ainda não aconteceu
+      if(divFutura(t,td)){ p.futuro=r2(p.futuro+x.v); p.nFut++; continue; }   // cobrança mensal que ainda não aconteceu
       let d=p.dividas.get(k); if(!d){ d={k, t, txs:[], deve:0, rec:0, total:0, minha:0, recs:[]}; p.dividas.set(k,d); }
       d.txs.push(t); d.deve=r2(d.deve+(+x.v)); d.total=r2(d.total+t.valor); d.minha=r2(d.minha+minhaParte(t));
       if((t.parcela||1)<(d.t.parcela||1)) d.t=t; } }
@@ -5953,7 +5955,7 @@ function divImpacto(ids, novos){
   const td=today(), D=divCalc(), depois=[...state.tx.filter(t=>!ids.has(t.id)), ...novos], linhas=[];
   const keys=new Set([...state.tx.filter(t=>ids.has(t.id)).map(divKey), ...novos.map(divKey)]);
   for(const p of D.pessoas) for(const k of keys){ const d=p.dividas.get(k); if(!d || !(d.rec>0.004)) continue;
-    const novo=r2(depois.filter(t=>t.tipo==='despesa' && divKey(t)===k && t.data<=td && temDiv(t))
+    const novo=r2(depois.filter(t=>t.tipo==='despesa' && divKey(t)===k && !divFutura(t,td) && temDiv(t))
       .reduce((s,t)=>s+t.div.p.filter(x=>pessoaKey(x.n)===p.k).reduce((a,x)=>a+(+x.v||0),0),0));
     if(Math.abs(novo-d.deve)>0.004) linhas.push({nome:p.nome, rec:d.rec, antes:d.deve, depois:novo, desc:d.t.descricao||d.t.categoria}); }
   return linhas;
